@@ -26,14 +26,16 @@ const Dlg = {
     return new Promise(res => {
       let d;
       const done = v => { d.close(); res(v); };
-      d = Dlg.open(h('div', { class: 'opt-list' }, opts.map(x => h('button', { class: 'btn', disabled: x.disabled, onclick: () => done(x.value) }, x.label)),
+      d = Dlg.open(h('div', { class: 'opt-list' }, opts.map(x => (x.disabled && x.why
+        ? h('button', { class: 'btn off', onclick: () => toast('🚫 ' + x.why) }, x.label, h('div', { style: 'font-size:.7em;opacity:.85;margin-top:2px' }, '🚫 ' + x.why))
+        : h('button', { class: 'btn', disabled: x.disabled, onclick: () => done(x.value) }, x.label))),
         o.cancel !== false ? h('button', { class: 'btn no', style: 'font-size:1em', onclick: () => done(null) }, o.cancel || '取消') : null), { title, x: false, keep: o.keep });
     });
   },
 
   // ---------- 卡牌 ----------
   cardView(c) {
-    const g = UI.g, can = UI.free() && g.cardTargets(UI.me, c.uid).length > 0, d = CARD[c.id], sp = g.sellPrice(c.id);
+    const g = UI.g, can = UI.free() && g.cardTargets(UI.me, c.uid).length > 0, d = CARD[c.id], sp = g.sellPrice(c);
     const why = !UI.myTurn() ? '還沒輪到你' : d.target === 'respond' ? '藍色牌：別人對你行動時才能使用' : '目前沒有合法目標';
     const dd = Dlg.open(h('div', {},
       h('div', { class: 'row' }, Cards.el(c.id, { big: true, shop: c.shop }), Cards.el(c.id, { big: true, back: true, shop: c.shop })),
@@ -111,6 +113,7 @@ const Dlg = {
       const x = { type: 'skill', target: pid, slot };
       opts.push({ label: `${ICON.skill(me.skill)} ${SKILL[me.skill].name}（國王技能）`, value: x, disabled: !g.legal(UI.me, x) });
     }
+    opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
     Dlg.choose(`${g.name(pid)} 的 ${slot + 1} 號位`, opts).then(x => x && UI.act(x));
   },
   ownMenu(slot) {
@@ -123,6 +126,7 @@ const Dlg = {
     if (dc && !me.pieces[slot].king) { const x = { type: 'play', uid: dc.uid, slot }; opts.push({ label: me.pieces[slot].decoy ? '🪆 這顆已經是誘餌' : '🪆 誘餌：被窺探或揭露時顯示成國王（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
     if (!S.hasKing(me)) { const x = { type: 'revive', slot }; opts.push({ label: `👑 國王復活：讓這顆護衛成為國王（${C.REVIVE_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
     if (!opts.length) { toast(me.pieces[slot].king ? '這是你的國王' : '這是你的護衛'); return; }
+    opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
     Dlg.choose(`你的 ${slot + 1} 號位（${me.pieces[slot].king ? '國王' : '護衛'}）`, opts).then(x => x && UI.act(x));
   },
   playerMenu(pid) {
@@ -138,6 +142,7 @@ const Dlg = {
       const x = { type: 'play', uid: c.uid, target: pid };
       opts.push({ label: `${ICON.card(c.id)} ${d.name}（卡牌）`, value: x, disabled: !g.match(g.cardTargets(UI.me, c.uid), x) });
     }
+    opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
     Dlg.choose(g.name(pid), opts).then(async x => {
       if (!x) return;
       if (x.type === 'play' && CARD[me.hand.find(c => c.uid === x.uid)?.id]?.id === 'bounty') { const n = await Dlg.amount(me.coins); if (!n) return; x.amount = n; }
@@ -167,14 +172,22 @@ const Dlg = {
   // ---------- 商店 ----------
   shop() {
     const g = UI.g;
+    const items = [];
+    const dim = () => items.forEach(([e, pr]) => { e.style.filter = g.P(UI.me).coins < pr ? 'grayscale(.8) brightness(.55)' : ''; });
     const grid = h('div', { class: 'shop-grid' }, CARDS.filter(c => g.price(UI.me, c.id) !== null).map(c => {
       const pr = g.price(UI.me, c.id);
-      return Cards.el(c.id, { price: pr, onclick: async () => {
+      const e = Cards.el(c.id, { price: pr, onclick: async () => {
+        if (g.P(UI.me).coins < pr) { // 金幣不足：仍可看說明，但不能買
+          const d = Dlg.open(h('div', {}, h('p', {}, c.desc), h('p', { class: 'hint', style: 'color:#f87171' }, `💰 金幣不足，無法購買（需要 ${pr}，你有 ${g.P(UI.me).coins}）`),
+            h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => d.close() }, '關閉'))), { title: `${c.no} ${c.name}`, x: false });
+          return;
+        }
         if (!UI.free()) return toast('只能在自己的回合購買');
-        if (g.P(UI.me).coins < pr) return toast('金幣不足');
-        if (await Dlg.confirm(`購買「${c.name}」，${pr} 金幣？`, c.desc)) { await UI.g.humanAct({ type: 'buy', id: c.id }, UI.me); coins.textContent = `你有 💰 ${g.P(UI.me).coins}`; }
+        if (await Dlg.confirm(`購買「${c.name}」，${pr} 金幣？`, c.desc)) { await UI.g.humanAct({ type: 'buy', id: c.id }, UI.me); coins.textContent = `你有 💰 ${g.P(UI.me).coins}`; dim(); }
       } });
+      items.push([e, pr]); return e;
     }));
+    dim();
     const coins = h('div', { class: 'hint', style: 'text-align:left;font-size:1.1em' }, `你有 💰 ${g.P(UI.me).coins}`);
     Dlg.open(h('div', {}, coins, h('div', { class: 'hint', style: 'margin-bottom:8px' }, '購買內容不公開；商店的牌用完就銷毀。點卡片購買。'), grid), { title: '⚖ 商店', xText: '離開' });
   },
@@ -182,9 +195,10 @@ const Dlg = {
   // ---------- 資訊與紀錄 ----------
   info() {
     const v = UI.v;
-    Dlg.open(h('table', { class: 'table-info' },
+    Dlg.open(h('div', {}, h('table', { class: 'table-info' },
       h('tr', {}, h('th', {}, '玩家'), h('th', {}, '擊殺'), h('th', {}, '棋子'), h('th', {}, '手牌'), h('th', {}, '盟約')),
       v.players.map(p => h('tr', {}, h('td', {}, p.name), h('td', {}, p.kills), h('td', {}, p.alive), h('td', {}, p.handCount), h('td', {}, ...Table.allyTags(v, p.id))))),
+    h('p', { class: 'hint', style: 'margin-top:8px' }, '資訊在打開面板時更新；有變化時請關閉後重新打開。')),
     { title: 'ⓘ 資訊面板', xText: '關閉' });
   },
   log() {
@@ -221,6 +235,18 @@ const Dlg = {
         return new Promise(res => {
           let d;
           d = Dlg.open(h('div', { class: 'row' }, me.hand.map(c => Cards.el(c.id, { shop: c.shop, onclick: () => { d.close(); res(c.uid); } }))), { title: '🌬 大風吹：選一張牌傳給左邊的人', x: false, keep: true });
+        });
+      }
+      case 'sabotage': {
+        return new Promise(res => {
+          let d; const sel = new Set();
+          const go = h('button', { class: 'btn primary', disabled: true }, '棄掉 0／2 張');
+          const els = me.hand.map(x => { const e = Cards.el(x.id, { shop: x.shop, onclick: () => {
+            if (sel.has(x.uid)) sel.delete(x.uid); else if (sel.size < 2) sel.add(x.uid); else return;
+            e.classList.toggle('picked'); go.disabled = sel.size !== 2; go.textContent = `棄掉 ${sel.size}／2 張`; } }); return e; });
+          go.addEventListener('click', () => { d.close(); res([...sel]); });
+          d = Dlg.open(h('div', {}, h('p', { class: 'hint' }, '點選 2 張要棄掉的牌'), h('div', { class: 'row wrap' }, els), h('div', { class: 'row' }, go)),
+            { title: `🔨 ${g.name(req.by)} 對你使用破壞`, x: false, keep: true });
         });
       }
       case 'robDefend': return Dlg.choose(`💰 ${g.name(req.by)} 搶劫你`, req.options.map(c => ({ label: `${ICON.card(c.id)} ${CARD[c.id].name}：${CARD[c.id].desc}`, value: c.uid })), K);

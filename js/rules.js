@@ -172,10 +172,15 @@ class Game {
     const c = CARD[id], st = this.st;
     if (!c || c.noSale || !(c.basic || (st.full && c.exp))) return null;
     if (id === 'investigate' && !st.skillsOn) return null;
-    if (id === 'recruit' && S.skillOn(this.P(pid), 'rally')) return Math.ceil(c.price / 2);
+    if (id === 'recruit' && S.skillOn(this.P(pid), 'rally')) return 2; // 號召：招募只要 2 金幣
     return c.price;
   }
-  sellPrice(id) { const c = CARD[id]; return !c || c.noSale ? null : c.price - 1; } // 買價 -1
+  sellPrice(card) { // 買價 -1；商店買的牌＝實際付的錢 -1（防止號召刷錢）
+    const id = typeof card === 'string' ? card : card.id, c = CARD[id];
+    if (!c || c.noSale) return null;
+    const base = typeof card === 'object' && card.paid != null ? card.paid : c.price;
+    return Math.max(0, base - 1);
+  }
   // 回傳合法目標清單；空陣列＝不能打出（變灰）
   targets(pid, kind, exclUid) {
     const st = this.st, p = this.P(pid);
@@ -223,6 +228,40 @@ class Game {
   }
   match(list, a) { return list.some(t => (t.target === undefined || t.target === a.target) && (t.slot === undefined || t.slot === a.slot)); }
 
+  // 不能做的原因（給介面顯示）
+  whyNot(pid, a) {
+    const st = this.st, p = this.P(pid);
+    if (st.over) return '遊戲已經結束';
+    if (st.turn !== pid) return '還沒輪到你';
+    switch (a.type) {
+      case 'attack': {
+        if (p.now && p.now.disarm) return '你被繳械，這回合不能攻擊';
+        if (p.attacksLeft <= 0) return '本回合攻擊次數已用完';
+        if (S.allied(st, pid, a.target)) return '盟友之間不能互相攻擊';
+        if (S.truced(st, pid, a.target)) return '你們停戰中，不能互相攻擊';
+        if (!this.attackable(pid, a.target)) {
+          const tt = st.taunts.map(t => t.by).filter(b => b !== pid && this.canAttack(pid, b)).map(b => this.name(b));
+          return `有人嘲諷，只能攻擊 ${tt.join('、')}`;
+        }
+        if (!this.P(a.target).pieces[a.slot]) return '這個位置沒有棋子';
+        break;
+      }
+      case 'play': if (p.now && p.now.silence) return '你被沉默，這回合不能使用手牌'; return '目前沒有合法目標';
+      case 'skill': {
+        const sk = SKILL[p.skill];
+        if (!S.hasKing(p)) return '你的國王不在，不能用國王技能';
+        if (sk && sk.once && p.used[p.skill]) return '這個技能一局只能用一次，已經用過了';
+        if (p.skill === 'assassin' && p.now && p.now.disarm) return '你被繳械，不能用刺客';
+        return '這個技能本輪已經用過，或目前沒有合法目標';
+      }
+      case 'revive': if (p.coins < C.REVIVE_COST) return `金幣不足（需要 ${C.REVIVE_COST}）`; break;
+      case 'buy': return '金幣不足，無法購買';
+      case 'ally': if (p.coins < C.ALLY_COST) return `金幣不足（需要 ${C.ALLY_COST}）`; if (p.used.invited?.[a.target]) return '這回合已經邀請過他了'; return '你或對方已經有盟友';
+      case 'break': if (p.coins < C.BREAK_COST) return `金幣不足（需要 ${C.BREAK_COST}）`; break;
+    }
+    return '現在不能這樣做';
+  }
+
   legal(pid, a) {
     const st = this.st, p = this.P(pid);
     if (st.over || st.turn !== pid) return false;
@@ -231,7 +270,7 @@ class Game {
       case 'play': return this.match(this.cardTargets(pid, a.uid), a) && this.playExtra(p, a);
       case 'buy': { const pr = this.price(pid, a.id); return pr !== null && p.coins >= pr; }
       case 'skill': return this.match(this.skillTargets(pid), a);
-      case 'sell': { const c = p.hand.find(x => x.uid === a.uid); return !!c && this.sellPrice(c.id) !== null; }
+      case 'sell': { const c = p.hand.find(x => x.uid === a.uid); return !!c && this.sellPrice(c) !== null; }
       case 'revive': return !S.hasKing(p) && p.coins >= C.REVIVE_COST && !!(p.pieces[a.slot]);
       case 'ally': return a.target !== pid && !S.allyOf(st, pid).length && !S.allyOf(st, a.target).length && p.coins >= C.ALLY_COST && !p.used.invited?.[a.target];
       case 'break': return S.allied(st, pid, a.target) && p.coins >= C.BREAK_COST;
@@ -255,14 +294,14 @@ class Game {
       case 'play': await this.play(pid, a); break;
       case 'buy': {
         const pr = this.price(pid, a.id); p.coins -= pr;
-        p.hand.push(S.newCard(a.id, true));
+        { const nc = S.newCard(a.id, true); nc.paid = pr; p.hand.push(nc); }
         this.emit(`${p.name} 從商店買了 1 張牌`, '⚖');
         this.emit(`你花 ${pr} 金幣買了「${CARD[a.id].name}」`, '⚖', [pid]);
         break;
       }
       case 'skill': await this.useSkill(pid, a); break;
       case 'sell': {
-        const c = S.removeCard(p, a.uid), pr = this.sellPrice(c.id);
+        const c = S.removeCard(p, a.uid), pr = this.sellPrice(c);
         p.coins += pr; S.discard(st, c); // 商店牌賣掉直接銷毀
         this.emit(`${p.name} 賣了 1 張牌`, '💱');
         this.emit(`你賣掉「${CARD[c.id].name}」，得到 ${pr} 金幣`, '💱', [pid], 'minor');
@@ -369,8 +408,15 @@ class Game {
         this.emit(`${p.name} 嘲諷全場：到他的下回合前，其他人只能攻擊他`, '😜');
         break;
       case 'sabotage': {
-        const lost = [];
-        for (let i = 0; i < 2 && t.hand.length; i++) { const c = t.hand.splice(Math.floor(Math.random() * t.hand.length), 1)[0]; S.discard(st, c); lost.push(CARD[c.id].name); }
+        let gone; // 目標自己選 2 張棄掉；不到 2 張就全棄
+        if (t.hand.length <= 2) gone = t.hand.splice(0);
+        else {
+          let u = await this.ask(t.id, { kind: 'sabotage', by: p.id });
+          u = [...new Set(Array.isArray(u) ? u : [])].filter(x => t.hand.some(c => c.uid === x)).slice(0, 2);
+          while (u.length < 2) u.push(S.pick(t.hand.filter(c => !u.includes(c.uid))).uid);
+          gone = u.map(x => S.removeCard(t, x));
+        }
+        const lost = gone.map(c => { S.discard(st, c); return CARD[c.id].name; });
         this.emit(`${t.name} 被棄掉 ${lost.length} 張手牌`, '🔨');
         this.emit(`你被棄掉：${lost.join('、')}`, '🔨', [t.id]);
         break;

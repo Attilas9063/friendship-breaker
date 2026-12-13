@@ -302,6 +302,10 @@ const AI = {
         const h = v.players[pid].hand.slice().sort((a, b) => (AI.val[a.id] || 0) - (AI.val[b.id] || 0));
         return L === 0 ? S.pick(h).uid : h[0].uid;
       }
+      case 'sabotage': { // 先棄紅、綠牌，保留藍牌
+        const h = v.players[pid].hand.slice().sort((a, b) => ((CARD[a.id].color === 'blue') - (CARD[b.id].color === 'blue')) || ((AI.val[a.id] || 0) - (AI.val[b.id] || 0)));
+        return h.slice(0, 2).map(c => c.uid);
+      }
       case 'puppet': return S.pick(req.slots);
       case 'robDefend': return req.options[0] ? req.options[0].uid : null; // 有保險庫就用
       case 'intel': { // 把最沒用的牌放上面，讓下一位抽到

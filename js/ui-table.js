@@ -16,6 +16,7 @@ const Cards = {
     const d = CARD[id];
     const price = d.noSale ? '不販售' : '💰' + (o.price ?? d.price);
     return h('div', { class: `card ${d.color} ${o.big ? 'big' : ''} ${o.dim ? 'dim' : ''}`, onclick: o.onclick },
+      h('div', { class: 'no' }, d.no || ''),
       h('div', { class: 'hd' }, d.name),
       o.back ? h('div', { class: 'txt' }, d.desc) : h('div', { class: 'art' }, ICON.card(id)),
       h('div', { class: 'ft' }, price),

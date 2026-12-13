@@ -39,7 +39,14 @@ const ok = (c, m) => console.log((c ? '✔ ' : '✘ ') + m);
   ok(!g.cardTargets(1, dv.uid).some(t => t.target === 0), '離間不能拆自己的盟約');
   await g.act(1, { type: 'play', uid: dv.uid, target: 3 }); ok(st.alliances.length === 1, '離間拆掉別人的盟約');
   // 價格與牌組
-  ok(g.price(0, 'vault') === 3 && g.price(0, 'investigate') === 2, '完整牌組商店賣擴充牌');
+  ok(g.price(0, 'vault') === 3 && g.price(0, 'investigate') === 3, '完整牌組商店賣擴充牌');
+  // v0.5.2：號召、商店牌賣價、破壞自選、不能行動的原因
+  P(0).skill = 'rally'; ok(g.price(0, 'recruit') === 2, '號召：招募 2 金幣');
+  ok(g.sellPrice({ id: 'recruit', paid: 2 }) === 1 && g.sellPrice({ id: 'recruit' }) === 4, '商店牌賣價＝實付 -1，牌庫牌照原價');
+  st.turn = 1; P(1).now = {}; P(2).hand = []; const sh2 = give(2, 'shield'); give(2, 'truce'); give(2, 'wind'); give(2, 'coin');
+  const sb = give(1, 'sabotage'); await g.act(1, { type: 'play', uid: sb.uid, target: 2 });
+  ok(P(2).hand.length === 2 && P(2).hand.includes(sh2), '破壞：目標棄 2 張，AI 保留藍牌');
+  ok(g.whyNot(0, { type: 'attack', target: 1, slot: 0 }) === '還沒輪到你', '不能攻擊的原因：還沒輪到你');
   const g2 = new ctx.G({ names: ['A','B','C','D'], humans: [], full: true, skills: false, io: {} });
   ok(g2.price(0, 'investigate') === null && !g2.st.deck.some(c => c.id === 'investigate'), '關國王技能：沒有調查');
   const g3 = new ctx.G({ names: ['A','B','C','D'], humans: [], io: {} });
