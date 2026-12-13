@@ -1,0 +1,48 @@
+// 啟動、畫面切換、顯示速度、縮放
+const SPEED_MS = [700, 500, 350, 200, 100]; // 動作間隔；訊息另外至少顯示 1 秒
+const AI_NAMES = ['阿明', '小美', '大雄'];
+const App = {
+  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal' },
+  load() { try { Object.assign(App.cfg, JSON.parse(localStorage.getItem('fb-cfg') || '{}')); } catch (e) {} },
+  save() { try { localStorage.setItem('fb-cfg', JSON.stringify(App.cfg)); } catch (e) {} },
+  applyCfg() { document.documentElement.style.setProperty('--fs', App.cfg.fs); },
+
+  stop() {
+    if (UI.g) { clearTimeout(UI.g._timer); UI.g.aborted = true; }
+    UI.g = null; UI.tmode = null; Feed.reset();
+    document.querySelectorAll('#layer .mask').forEach(m => m.remove());
+  },
+  async start(level) {
+    App.stop();
+    let g;
+    const live = () => UI.g === g;
+    const io = {
+      ask: (pid, req) => (live() ? Dlg.ask(req) : new Promise(() => {})),
+      emit: ev => { if (live() && (!ev.to || ev.to.includes(UI.me))) Feed.push(ev); },
+      drain: () => (live() ? Feed.drain() : Promise.resolve()),
+      delay: u => (live() ? u * SPEED_MS[App.cfg.speed - 1] : Infinity),
+      update: () => live() && UI.refresh(),
+      turnStart: () => { if (live()) { UI.refresh(); toast('輪到你了！（60 秒）'); } },
+      gameOver: r => live() && setTimeout(() => live() && Screens.result(r), 900),
+      flash: (pid, s) => live() && Table.flash(pid, s),
+    };
+    g = new Game({ names: ['你', ...AI_NAMES], humanIndex: 0, aiLevel: level, io });
+    UI.g = g; UI.me = g.st.players.find(p => p.human).id;
+    Table.render();
+    const me = g.P(UI.me), slot = await Screens.pickKing();
+    if (!live()) return;
+    S.setKing(me, slot);
+    Table.render();
+    g.run();
+  },
+  fit() {
+    const k = Math.min(innerWidth / 1120, innerHeight / 630);
+    $('#stage').style.transform = `translate(-50%, -50%) scale(${k})`;
+  },
+};
+addEventListener('resize', App.fit);
+addEventListener('keydown', e => {
+  if (e.key === 'Tab' && UI.g) { e.preventDefault(); const open = [...document.querySelectorAll('#layer .mask')].find(m => m.dataset.info); if (open) open.remove(); else { Dlg.info(); const ms = document.querySelectorAll('#layer .mask'); ms[ms.length - 1].dataset.info = '1'; } }
+  if (e.key === 'Escape' && UI.tmode) { UI.tmode = null; Table.render(); }
+});
+App.load(); App.applyCfg(); App.fit(); Screens.menu();

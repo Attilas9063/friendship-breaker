@@ -1,0 +1,82 @@
+// 遊戲狀態：開局、牌庫與棄牌堆、座位、金幣、棋子、標記、計分。不碰畫面。
+const S = {
+  uid: 0,
+  shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
+  pick(a) { return a[Math.floor(Math.random() * a.length)]; },
+  newCard(id, shop = false) { return { uid: ++S.uid, id, shop }; },
+
+  create({ names, humanIndex = 0, aiLevel = 'normal', skills = true }) {
+    const n = names.length;
+    const deck = [];
+    CARDS.filter(c => c.basic).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
+    S.shuffle(deck);
+    const skillIds = S.shuffle(SKILLS.map(s => s.id));
+    const order = S.shuffle([...Array(n).keys()]); // 開局隨機座位
+    const players = order.map((who, seat) => {
+      const pieces = Array.from({ length: C.START_PIECES }, () => ({ king: false }));
+      pieces[Math.floor(Math.random() * C.START_PIECES)].king = true;
+      return {
+        id: seat, seat, name: names[who], human: who === humanIndex, ai: who === humanIndex ? null : aiLevel,
+        pieces, coins: C.START_COINS, hand: [], kills: 0,
+        skill: skills ? skillIds[seat] : null, used: {}, toughShield: false,
+        attacksLeft: 0, attackMax: C.ATTACKS,
+      };
+    });
+    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0 };
+    players.forEach(p => S.draw(st, p, C.START_HAND));
+    return st;
+  },
+
+  // 牌庫抽完時，把棄牌堆洗牌當成新牌庫；商店牌不會進棄牌堆
+  draw(st, p, n) {
+    const got = [];
+    for (let i = 0; i < n; i++) {
+      if (!st.deck.length) { if (!st.discard.length) break; st.deck = S.shuffle(st.discard); st.discard = []; }
+      const c = st.deck.pop(); p.hand.push(c); got.push(c);
+    }
+    return got;
+  },
+  discard(st, card) { if (!card.shop) st.discard.push(card); }, // 商店牌用完即銷毀
+  removeCard(p, uid) { const i = p.hand.findIndex(c => c.uid === uid); return i < 0 ? null : p.hand.splice(i, 1)[0]; },
+
+  alive(p) { return p.pieces.filter(x => x).length; },
+  kingSlot(p) { return p.pieces.findIndex(x => x && x.king); },
+  hasKing(p) { return S.kingSlot(p) >= 0; },
+  guardSlots(p) { return p.pieces.map((x, i) => (x && !x.king ? i : -1)).filter(i => i >= 0); },
+  pieceSlots(p) { return p.pieces.map((x, i) => (x ? i : -1)).filter(i => i >= 0); },
+  skillOn(p, id) { return p.skill === id && S.hasKing(p); }, // 國王倒下就失去技能
+
+  allied(st, a, b) { return st.alliances.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); },
+  allyOf(st, pid) { return st.alliances.filter(x => x.a === pid || x.b === pid).map(x => (x.a === pid ? x.b : x.a)); },
+  truced(st, a, b) { return st.truces.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); },
+  others(st, pid) { return st.players.filter(p => p.id !== pid); },
+  leftOf(st, pid) { return st.players[(pid + 1) % st.players.length]; }, // 順時針下一位
+
+  setKing(p, slot) { p.pieces.forEach((x, i) => { if (x) x.king = i === slot; }); },
+  scoreOf(p) { const a = S.alive(p); return p.kills + a + (S.hasKing(p) ? 1 : 0); },
+  publicScore(p) { return p.kills + S.alive(p); }, // 不含國王（不公開）
+
+  // 這位玩家合法能知道的資訊（畫面和 AI 都只能讀這個）
+  view(st, pid) {
+    const me = st.players[pid];
+    return {
+      me: pid, turn: st.turn, round: st.round, over: st.over, result: st.result,
+      deckCount: st.deck.length, discardCount: st.discard.length,
+      alliances: st.alliances.map(x => ({ ...x })), truces: st.truces.map(x => ({ ...x })),
+      players: st.players.map(p => {
+        const own = p.id === pid || st.over;
+        return {
+          id: p.id, name: p.name, seat: p.seat, human: p.human, kills: p.kills,
+          handCount: p.hand.length, alive: S.alive(p), toughShield: p.toughShield,
+          pieces: p.pieces.map(x => (!x ? 'empty' : own ? (x.king ? 'king' : 'guard') : 'piece')),
+          hand: p.id === pid ? p.hand.map(c => ({ ...c })) : null,
+          coins: p.id === pid ? p.coins : null,
+          skill: own ? p.skill : null, used: p.id === pid ? { ...p.used } : null,
+          attacksLeft: p.id === pid ? p.attacksLeft : null,
+        };
+      }),
+      // 窺探只給本人；揭露所有人看得到；只在使用者的回合內存在
+      marks: st.marks.filter(m => m.owner === pid || m.public).map(m => ({ ...m })),
+    };
+  },
+};
