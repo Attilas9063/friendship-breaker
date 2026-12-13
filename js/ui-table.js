@@ -27,7 +27,16 @@ const UI = {
   g: null, me: 0, feed: [], tmode: null, raf: 0,
   get v() { return UI.g.view(UI.me); },
   myTurn() { const g = UI.g; return g && !g.st.over && g.st.turn === UI.me && !!g._endTurn; },
-  free() { return UI.myTurn() && !UI.g.busy; },
+  free() { return UI.myTurn() && !UI.g.busy && !UI.g.paused; },
+  turnTime: 90,
+  turnMsg() { return `輪到你了！（${UI.turnTime ? UI.turnTime + ' 秒' : '不限時'}）`; },
+  canPause() { return !Online.on || Online.role === 'host'; }, // 連線版只有房主能暫停
+  togglePause() {
+    const g = UI.g; if (!g || g.st.over) return;
+    if (!UI.canPause()) return toast('只有房主能暫停');
+    g.paused ? g.resume() : g.pause();
+    if (Online.on) Online.flush();
+  },
   rel(pid) { return (pid - UI.me + UI.g.st.players.length) % UI.g.st.players.length; }, // 1 西 2 北 3 東
   async act(a) { UI.tmode = null; Dlg.closeAll(); const ok = await UI.g.humanAct(a, UI.me); if (!ok && !UI.g.st.over) toast('現在不能這樣做'); },
   refresh() { cancelAnimationFrame(UI.raf); UI.raf = requestAnimationFrame(() => Table.render()); },
@@ -52,7 +61,10 @@ const Table = {
     Table.renderFeed();
     root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店')));
     root.append(Table.me(v));
+    if (g.paused) root.append(h('div', { class: 'pause-ov' }, h('div', {}, Online.on ? '⏸ 暫停中（房主暫停）' : '⏸ 暫停中'),
+      UI.canPause() ? h('button', { class: 'btn primary', onclick: () => UI.togglePause() }, '▶ 繼續') : null));
     root.append(h('div', { class: 'top-btns' },
+      h('button', { class: `btn ${UI.canPause() ? '' : 'off'}`, title: UI.canPause() ? '暫停／繼續' : '只有房主能暫停', onclick: () => UI.togglePause() }, g.paused ? '▶' : '⏸'),
       h('button', { class: 'btn', title: '選單', onclick: () => Screens.gameMenu() }, '☰'),
       h('button', { class: 'btn', title: '資訊（Tab）', onclick: () => Dlg.info() }, 'ⓘ'),
       h('button', { class: 'btn', title: '紀錄', onclick: () => Dlg.log() }, '📜')));
@@ -144,7 +156,7 @@ const Table = {
   tick() {
     const t = $('#timer'); if (!t) return;
     const d = UI.g && UI.g.deadline && UI.myTurn() ? Math.max(0, Math.ceil((UI.g.deadline - Date.now()) / 1000)) : null;
-    t.textContent = d === null ? '' : `⏱ ${d}`;
+    t.textContent = d === null ? (UI.myTurn() && !UI.g.paused && !UI.turnTime ? '⏱ 不限時' : '') : `⏱ ${d}`;
     t.classList.toggle('low', d !== null && d <= 10);
   },
   flash(pid, slot) {

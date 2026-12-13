@@ -2,7 +2,7 @@
 const SPEED_MS = [700, 500, 350, 200, 100]; // 動作間隔；訊息另外至少顯示 1 秒
 const AI_NAMES = ['阿明', '小美', '大雄'];
 const App = {
-  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal', full: false },
+  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal', full: false, turnTime: 90 },
   load() { try { Object.assign(App.cfg, JSON.parse(localStorage.getItem('fb-cfg') || '{}')); } catch (e) {} },
   save() { try { localStorage.setItem('fb-cfg', JSON.stringify(App.cfg)); } catch (e) {} },
   applyCfg() { document.documentElement.style.setProperty('--fs', App.cfg.fs); },
@@ -22,11 +22,12 @@ const App = {
       drain: () => (live() ? Feed.drain() : Promise.resolve()),
       delay: u => (live() ? u * SPEED_MS[App.cfg.speed - 1] : Infinity),
       update: () => live() && UI.refresh(),
-      turnStart: () => { if (live()) { UI.refresh(); toast('輪到你了！（60 秒）'); } },
+      turnStart: () => { if (live()) { UI.refresh(); toast(UI.turnMsg()); } },
       gameOver: r => live() && setTimeout(() => live() && Screens.result(r), 900),
       flash: (pid, s) => live() && Table.flash(pid, s),
     };
-    g = new Game({ names: ['你', ...AI_NAMES], humanIndex: 0, aiLevel: level, full: !!App.cfg.full, io });
+    g = new Game({ names: ['你', ...AI_NAMES], humanIndex: 0, aiLevel: level, full: !!App.cfg.full, turnTime: App.cfg.turnTime, io });
+    UI.turnTime = App.cfg.turnTime;
     UI.g = g; UI.me = g.st.players.find(p => p.human).id;
     Table.render();
     const me = g.P(UI.me), slot = await Screens.pickKing();

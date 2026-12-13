@@ -32,12 +32,13 @@ const Online = {
       turnStart: pid => {
         if (!live()) return;
         UI.refresh(); Online.flush();
-        if (pid === UI.me) toast('輪到你了！（60 秒）'); else Online.to(pid, { t: 'turn' });
+        if (pid === UI.me) toast(UI.turnMsg()); else Online.to(pid, { t: 'turn' });
       },
       gameOver: r => { if (!live()) return; Online.flush(); Online.all({ t: 'over', r }); setTimeout(() => live() && Screens.result(r), 900); },
       flash: (pid, slot) => { if (live()) { Table.flash(pid, slot); Online.all({ t: 'flash', pid, slot }); } },
     };
-    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, full: !!R.settings.full, io });
+    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, full: !!R.settings.full, turnTime: R.settings.turnTime ?? 90, io });
+    UI.turnTime = g.turnTime;
     ms.forEach((m, i) => (m.seat = g.st.players.find(p => p.who === i).id));
     Object.assign(Online, { on: true, role: 'host', g, asks: {}, picks: {}, ready: {} });
     UI.g = g; UI.me = ms[0].seat; App.cfg.speed = R.settings.speed;
@@ -60,7 +61,7 @@ const Online = {
   },
   sendStart(m) {
     const g = Online.g;
-    m.conn.send({ t: 'start', me: m.seat, speed: Lobby.room.settings.speed, log: g.st.log.filter(e => !e.to || e.to.includes(m.seat)).slice(-300) });
+    m.conn.send({ t: 'start', me: m.seat, speed: Lobby.room.settings.speed, turnTime: g.turnTime, log: g.st.log.filter(e => !e.to || e.to.includes(m.seat)).slice(-300) });
   },
   pickDone(seat, slot) {
     const r = Online.picks[seat]; if (!r) return;
@@ -76,7 +77,7 @@ const Online = {
 
   payload(pid) { // 這位玩家合法能知道的資訊
     const g = Online.g, p = g.P(pid);
-    return { v: g.view(pid), me: JSON.parse(JSON.stringify(p)), active: g.st.turn === pid && !!g._endTurn && !p.ai, busy: g.busy, left: g.deadline ? g.deadline - Date.now() : null };
+    return { v: g.view(pid), me: JSON.parse(JSON.stringify(p)), active: g.st.turn === pid && !!g._endTurn && !p.ai, busy: g.busy, paused: g.paused, left: g.deadline ? g.deadline - Date.now() : null };
   },
   sched() { if (!Online.syncT) Online.syncT = setTimeout(Online.flush, 40); },
   flush() {
@@ -169,7 +170,7 @@ const Online = {
       Lobby.conn.send({ t: 'act', id, a });
     });
     Object.assign(Online, { on: true, role: 'guest', g, v: null, log: m.log || [], acts: {} });
-    UI.g = g; UI.me = m.me; App.cfg.speed = m.speed;
+    UI.g = g; UI.me = m.me; App.cfg.speed = m.speed; UI.turnTime = m.turnTime ?? 90;
   },
   apply(s) {
     const g = Online.g, v = s.v, first = !Online.v; if (!g) return;
@@ -184,7 +185,7 @@ const Online = {
     };
     g._endTurn = s.active ? true : null;
     g.deadline = s.active && s.left != null ? Date.now() + s.left : null;
-    g.busy = g.mine || s.busy;
+    g.busy = g.mine || s.busy; g.paused = !!s.paused;
     if (first) Table.render(); else UI.refresh();
   },
   fromHost(m) {
@@ -194,7 +195,7 @@ const Online = {
       case 'st': Online.apply(m.s); break;
       case 'ev': Online.log.push(m.ev); Feed.push(m.ev); break;
       case 'flash': Table.flash(m.pid, m.slot); break;
-      case 'turn': toast('輪到你了！（60 秒）'); break;
+      case 'turn': toast(UI.turnMsg()); break;
       case 'ask': Dlg.ask(m.req).then(v => Lobby.conn && Lobby.conn.send({ t: 'ans', id: m.id, v: v === undefined ? null : v })); break;
       case 'res': { const r = Online.acts[m.id]; delete Online.acts[m.id]; if (g) { g.mine = false; g.busy = false; } r && r(m.ok); UI.refresh(); break; }
       case 'pick': Online.pickKing(m.left).then(s => { if (!Online.on) return; Online.showWait(); Lobby.conn.send({ t: 'picked', slot: s }); }); break;

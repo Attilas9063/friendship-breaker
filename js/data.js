@@ -2,7 +2,7 @@
 const C = {
   START_HAND: 3, DRAW: 2, START_COINS: 6, INCOME: 2, KING_INCOME: 1, MERCHANT_BONUS: 2,
   ATTACKS: 2, START_PIECES: 5, MAX_PIECES: 10, REVIVE_COST: 10, ALLY_COST: 4, BREAK_COST: 4,
-  TURN_TIME: 60, COIN_CARD: 6,
+  TURN_TIME: 90, COIN_CARD: 6, // TURN_TIME：預設思考時間，開局可改（0＝不限時）
 };
 
 // color: blue 回應 / red 主動影響他人 / green 主動不影響他人
@@ -64,10 +64,12 @@ const AI_LEVELS = [
   { id: 'normal', name: '一般' }, { id: 'smart', name: '有點屌' },
   { id: 'crazy', name: '超扯' },
 ];
+const TURN_TIMES = [[60, '60 秒'], [90, '90 秒'], [120, '120 秒'], [0, '不限時']];
 const SEAT_NAMES = ['南', '西', '北', '東'];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = '擴充牌組版（v0.5，規則 v2.12）';
+const VERSION = '擴充牌組版（v0.5.1，規則 v2.13）';
 const NEWS = [
+  { date: '2026-12-14', title: 'v0.5.1 暫停與思考時間', body: '新增暫停按鈕（右上角 ⏸；連線版只有房主能按）。每回合思考時間可選 60、90、120 秒或不限時，預設 90 秒：單機開局時選，連線版由房主在房間設定選。' },
   { date: '2026-12-14', title: 'v0.5 擴充牌組', body: '加入擴充牌組 17 種牌（懸賞、間諜、調查、繳械、限制、沉默、嘲諷、破壞、病毒、搶劫、稅收、離間、誘餌、亂序、情報、替換、保險庫）。單機版開局、連線版房間設定可以選「基本牌組」或「完整牌組」。新增 AI 難度「超扯」。' },
   { date: '2026-12-14', title: 'v0.4 連線版', body: '開放創建房間與加入房間：分享連結就能和朋友一起玩，4 人桌空位由 AI 補上。房主設定 AI 難度、顯示速度、國王技能。開局選國王限時 60 秒，全員準備才開始。玩家斷線時由 AI 代打，重新連上後交回。' },
   { date: '2026-12-14', title: 'v0.3.1 試玩回饋修正', body: '開局可自選國王位置；一人只能有一個盟友；中央一次只顯示一則訊息，至少 1 秒；可以出售手牌（買價 -1）；手牌多時不再擠到兩側。' },

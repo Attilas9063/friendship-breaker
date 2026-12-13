@@ -8,6 +8,8 @@ class Game {
     this.st = S.create(opts);
     this.io = opts.io || {};
     this.busy = false;
+    this.turnTime = opts.turnTime ?? C.TURN_TIME; // 每回合思考時間（秒），0＝不限時
+    this.paused = false; this._resumes = [];
     this.ai = {}; // 每個 AI 的記憶
     this.st.players.forEach(p => { if (p.ai) this.ai[p.id] = AI.init(p.ai); });
   }
@@ -26,7 +28,24 @@ class Game {
     if (ms === Infinity) return new Promise(() => {}); // 已離開的對局：停住
     if (ms > 0) await new Promise(r => setTimeout(r, ms));
     if (this.io.drain) await this.io.drain(); // 等中央訊息播完
+    while (this.paused) await new Promise(r => this._resumes.push(r)); // 暫停：做完這個動作就停
   }
+  // ---------- 暫停（單機：玩家；連線：只有房主） ----------
+  pause() {
+    if (this.paused || this.st.over) return;
+    this.paused = true;
+    if (this.deadline) { clearTimeout(this._timer); this._left = this.deadline - Date.now(); this.deadline = null; } // 倒數凍結
+    this.io.update && this.io.update();
+  }
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    if (this._left != null && this._endTurn) { this.deadline = Date.now() + this._left; this._timer = setTimeout(() => this.timeUp(), this._left); }
+    this._left = null;
+    this._resumes.splice(0).forEach(r => r());
+    this.io.update && this.io.update();
+  }
+  timeUp() { this.timedOut = true; if (!this.busy) this.endHumanTurn(); }
   async ask(pid, req) {
     const p = this.P(pid);
     if (p.ai) return AI.decide(this, pid, req);
@@ -117,8 +136,8 @@ class Game {
   humanTurn() {
     return new Promise(res => {
       this._endTurn = res; this.timedOut = false;
-      this.deadline = Date.now() + C.TURN_TIME * 1000;
-      this._timer = setTimeout(() => { this.timedOut = true; if (!this.busy) this.endHumanTurn(); }, C.TURN_TIME * 1000);
+      this.deadline = this.turnTime ? Date.now() + this.turnTime * 1000 : null;
+      if (this.turnTime) this._timer = setTimeout(() => this.timeUp(), this.turnTime * 1000);
       this.io.turnStart && this.io.turnStart(this.st.turn);
     });
   }
@@ -128,7 +147,7 @@ class Game {
     if (r) r();
   }
   async humanAct(a, pid) {
-    if (this.busy || !this._endTurn || (pid !== undefined && pid !== this.st.turn)) return false;
+    if (this.busy || this.paused || !this._endTurn || (pid !== undefined && pid !== this.st.turn)) return false;
     if (a.type === 'end') { this.endHumanTurn(); return true; }
     this.busy = true; let ok = false;
     try { ok = await this.act(this.st.turn, a); } catch (e) { if (e !== GAMEOVER) throw e; }

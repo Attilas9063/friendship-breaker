@@ -20,7 +20,9 @@ const Screens = {
     if (!lv) return;
     const full = await Dlg.choose('選擇牌組', [{ label: (App.cfg.full ? '' : '▶ ') + '基本牌組：15 種牌', value: 'basic' }, { label: (App.cfg.full ? '▶ ' : '') + '完整牌組：基本＋擴充，共 32 種牌', value: 'full' }]);
     if (!full) return;
-    App.cfg.level = lv; App.cfg.full = full === 'full'; App.save(); App.start(lv);
+    const tt = await Dlg.choose('每回合思考時間', TURN_TIMES.map(([v, t]) => ({ label: (App.cfg.turnTime === v ? '▶ ' : '') + t, value: String(v) })));
+    if (tt === null) return;
+    App.cfg.level = lv; App.cfg.full = full === 'full'; App.cfg.turnTime = +tt; App.save(); App.start(lv);
   },
   // 開局選國王位置（單機不限時）
   pickKing() {
@@ -70,6 +72,8 @@ const Screens = {
   },
 
   gameMenu() {
+    const auto = !Online.on && UI.g && !UI.g.paused; // 單機：打開選單自動暫停，關掉就繼續
+    if (auto) UI.g.pause();
     const leave = async then => { if (await Dlg.confirm('要離開遊戲嗎？', '目前這局不會保存。')) then(); };
     let d;
     d = Dlg.open(h('div', { class: 'opt-list' },
@@ -77,7 +81,7 @@ const Screens = {
       h('button', { class: 'btn', onclick: () => { d.close(); leave(() => Screens.menu()); } }, '回到主畫面'),
       h('button', { class: 'btn', onclick: () => Screens.codex() }, '圖鑑'),
       h('button', { class: 'btn', onclick: () => Screens.settings() }, '設定'),
-      h('button', { class: 'btn', onclick: () => { d.close(); leave(() => { Screens.menu(); Screens.quit(); }); } }, '離開遊戲')), { title: '☰ 選單', x: false });
+      h('button', { class: 'btn', onclick: () => { d.close(); leave(() => { Screens.menu(); Screens.quit(); }); } }, '離開遊戲')), { title: '☰ 選單', x: false, onClose: () => { if (auto && UI.g) UI.g.resume(); } });
   },
 
   result(r) {
