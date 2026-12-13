@@ -39,7 +39,7 @@ const Lobby = {
     try {
       const code = await Net.host(Lobby.onConn);
       Lobby.role = 'host';
-      Lobby.room = { code, started: false, settings: { level: App.cfg.level, speed: App.cfg.speed, skills: true }, members: [{ name, token: Lobby.token(), conn: null, online: true, host: true }] };
+      Lobby.room = { code, started: false, settings: { level: App.cfg.level, speed: App.cfg.speed, skills: true, full: !!App.cfg.full }, members: [{ name, token: Lobby.token(), conn: null, online: true, host: true }] };
       Lobby.render();
     } catch (e) { Lobby.fail(e); }
   },
@@ -138,7 +138,8 @@ const Lobby = {
       h('div', { class: 'room-set' },
         h('div', { class: 'set-row' }, h('label', {}, 'AI 難度'), seg('level', AI_LEVELS.map(l => [l.id, l.name]))),
         h('div', { class: 'set-row' }, h('label', {}, '顯示速度'), seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), h('span', { class: 'hint' }, '1 最慢、5 最快')),
-        h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']]))),
+        h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),
+        h('div', { class: 'set-row' }, h('label', {}, '牌組'), seg('full', [[false, '基本牌組'], [true, '完整牌組']]))),
       h('div', { class: 'row' },
         host ? h('button', { class: 'btn primary', onclick: () => Online.start() }, '開始遊戲') : h('span', { class: 'hint' }, '等待房主開始…'),
         h('button', { class: 'btn', onclick: () => { Lobby.leave(); Screens.menu(); } }, '離開房間')),

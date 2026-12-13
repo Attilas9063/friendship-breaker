@@ -61,6 +61,19 @@ const Table = {
     Table.tick();
   },
 
+  // 持續狀態：繳械、限制、沉默（下回合／本回合）、嘲諷、懸賞
+  status(v, pid) {
+    const p = v.players[pid], r = [], N = { disarm: '繳械', limit: '限制', silence: '沉默' };
+    const tag = (t, tip) => h('span', { class: 'st-tag', title: tip }, t);
+    for (const k in N) {
+      if (p.now && p.now[k]) r.push(tag(`${ICON.card(k)}${N[k]}·本回合`, `${N[k]}：這一回合生效`));
+      else if (p.fx && p.fx[k]) r.push(tag(`${ICON.card(k)}${N[k]}·下回合`, `${N[k]}：他的下一回合生效`));
+    }
+    if (v.taunts.some(t => t.by === pid)) r.push(tag('😜嘲諷', '到他的下回合前，其他人只能攻擊他'));
+    const b = v.bounties.filter(x => x.target === pid).reduce((a, x) => a + x.amount, 0);
+    if (b) r.push(tag(`🎯懸賞 ${b}`, '第一個打掉他棋子的人拿走'));
+    return r;
+  },
   allyTags(v, pid) {
     return v.alliances.filter(a => a.a === pid || a.b === pid).map(a => h('span', { class: 'ally', style: `background:${a.color}` }, '盟'));
   },
@@ -73,13 +86,14 @@ const Table = {
     return h('div', {
       class: `pc ${p.toughShield ? 'shielded' : ''} ${isT ? 'target' : ''}`, id: `pc-${pid}-${slot}`,
       onclick: e => { e.stopPropagation(); Table.clickPiece(pid, slot); },
-    }, icon, h('span', { class: 'no' }, slot + 1), mk ? h('span', { class: 'mk' }, ICON.mark(mk.result)) : null);
+    }, icon, h('span', { class: 'no' }, slot + 1), mk ? h('span', { class: 'mk' }, ICON.mark(mk.result)) : null,
+      pid === UI.me && p.decoys && p.decoys.includes(slot) ? h('span', { class: 'dc', title: '誘餌：被窺探或揭露時顯示成國王' }, '🪆') : null);
   },
   opp(v, p, pos) {
     const isPT = UI.isTarget(p.id, undefined);
     return h('div', { class: `opp ${pos} ${v.turn === p.id && !v.over ? 'active' : ''} ${isPT ? 'target-p' : ''}`, onclick: () => isPT && Table.pick({ target: p.id }) },
       h('div', { class: 'nm', onclick: e => { if (!isPT) { e.stopPropagation(); Dlg.playerMenu(p.id); } } },
-        h('span', { class: 'seat' }, SEAT_NAMES[UI.rel(p.id)]), p.name, p.human && p.bot ? h('span', { class: 'bot' }, '🤖代打') : null, ...Table.allyTags(v, p.id),
+        h('span', { class: 'seat' }, SEAT_NAMES[UI.rel(p.id)]), p.name, p.human && p.bot ? h('span', { class: 'bot' }, '🤖代打') : null, ...Table.allyTags(v, p.id), ...Table.status(v, p.id),
         h('span', { class: 'hc' }, `🂠${p.handCount}　⚔${p.kills}`)),
       h('div', { class: 'pieces' }, p.pieces.map((_, i) => Table.piece(v, p.id, i))));
   },
@@ -91,7 +105,7 @@ const Table = {
       h('div', { class: 'stat' }, h('span', {}, `💰 ${p.coins}`), h('span', {}, `⚔ 剩 ${UI.myTurn() ? p.attacksLeft : '-'} 次`)),
       h('div', { class: 'stat' }, h('span', {}, `擊殺 ${p.kills}`), h('span', { class: 'timer', id: 'timer' }, '')),
       sk ? h('button', { class: `skill-btn ${kingAlive ? '' : 'dead'} ${skUsable ? 'usable' : ''}`, onclick: () => Dlg.skill() }, `${ICON.skill(sk.id)} 國王技能：${sk.name}`) : null));
-    frag.append(h('div', { class: 'my-name' }, p.name, ...Table.allyTags(v, UI.me)));
+    frag.append(h('div', { class: 'my-name' }, p.name, ...Table.allyTags(v, UI.me), ...Table.status(v, UI.me)));
     frag.append(h('div', { class: 'my-pieces' }, p.pieces.map((_, i) => Table.piece(v, UI.me, i))));
     // 扇形手牌
     const n = p.hand.length, small = n > 12, hand = h('div', { class: `hand ${small ? 'small' : ''}` });
@@ -112,7 +126,11 @@ const Table = {
   },
 
   clickPiece(pid, slot) {
-    if (UI.tmode) { if (UI.isTarget(pid, slot)) Table.pick({ target: pid, slot }); return; }
+    if (UI.tmode) { // 選玩家時，點他的棋子也算選他
+      if (UI.isTarget(pid, slot)) Table.pick({ target: pid, slot });
+      else if (pid !== UI.me && UI.isTarget(pid, undefined)) Table.pick({ target: pid });
+      return;
+    }
     if (!UI.free()) { toast(UI.g.st.over ? '遊戲已結束' : '還沒輪到你'); return; }
     if (pid === UI.me) Dlg.ownMenu(slot); else Dlg.pieceMenu(pid, slot);
   },

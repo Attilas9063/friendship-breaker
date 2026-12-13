@@ -148,3 +148,11 @@ input[type=range] { width: 220px; height: 30px; }
 .king-pick .pc.sel { background: var(--gold); color: #222; }
 .ready-list div { padding: 4px 0; font-size: 1.1em; }
 .opp .bot { font-size: .7em; background: #555; border-radius: 6px; padding: 0 5px; margin-left: 4px; }
+
+/* v0.5 擴充牌組 */
+.st-tag { border-radius: 5px; padding: 0 4px; margin-left: 3px; font-size: .78em; background: #5a3040; color: #ffd; white-space: nowrap; }
+.pc .dc { position: absolute; top: -8px; left: -8px; font-size: 14px; background: #ffe7a8; border-radius: 50%; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; }
+.card.picked { outline: 4px solid var(--gold); transform: translateY(-8px); }
+.row.wrap { flex-wrap: wrap; max-width: 760px; }
+.ord { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.opp .nm { flex-wrap: wrap; white-space: nowrap; row-gap: 2px; }

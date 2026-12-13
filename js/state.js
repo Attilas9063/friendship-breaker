@@ -5,10 +5,10 @@ const S = {
   pick(a) { return a[Math.floor(Math.random() * a.length)]; },
   newCard(id, shop = false) { return { uid: ++S.uid, id, shop }; },
 
-  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true }) {
+  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true, full = false }) {
     const n = names.length, hum = humans || [humanIndex]; // 連線版可以有多名真人
     const deck = [];
-    CARDS.filter(c => c.basic).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
+    S.deckCards(full, skills).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
     S.shuffle(deck);
     const skillIds = S.shuffle(SKILLS.map(s => s.id));
     const order = S.shuffle([...Array(n).keys()]); // 開局隨機座位
@@ -19,13 +19,16 @@ const S = {
         id: seat, seat, who, name: names[who], human: hum.includes(who), ai: hum.includes(who) ? null : aiLevel,
         pieces, coins: C.START_COINS, hand: [], kills: 0,
         skill: skills ? skillIds[seat] : null, used: {}, toughShield: false,
-        attacksLeft: 0, attackMax: C.ATTACKS,
+        attacksLeft: 0, attackMax: C.ATTACKS, fx: {}, now: {},
       };
     });
-    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0 };
+    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, full, skillsOn: skills, taunts: [], bounties: [] };
     players.forEach(p => S.draw(st, p, C.START_HAND));
     return st;
   },
+
+  // 這局用到的牌：基本牌組，或加上擴充牌組（關掉國王技能時不放調查）
+  deckCards(full, skills) { return CARDS.filter(c => c.basic || (full && c.exp && (skills || c.id !== 'investigate'))); },
 
   // 牌庫抽完時，把棄牌堆洗牌當成新牌庫；商店牌不會進棄牌堆
   draw(st, p, n) {
@@ -63,6 +66,7 @@ const S = {
       me: pid, turn: st.turn, round: st.round, over: st.over, result: st.result,
       deckCount: st.deck.length, discardCount: st.discard.length,
       alliances: st.alliances.map(x => ({ ...x })), truces: st.truces.map(x => ({ ...x })),
+      full: st.full, skillsOn: st.skillsOn, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })),
       players: st.players.map(p => {
         const own = p.id === pid || st.over;
         return {
@@ -73,6 +77,8 @@ const S = {
           coins: p.id === pid ? p.coins : null,
           skill: own ? p.skill : null, used: p.id === pid ? { ...p.used } : null,
           attacksLeft: p.id === pid ? p.attacksLeft : null,
+          fx: { ...p.fx }, now: { ...p.now }, // 繳械、限制、沉默公開（下回合／本回合）
+          decoys: p.id === pid ? p.pieces.map((x, i) => (x && x.decoy ? i : -1)).filter(i => i >= 0) : null,
         };
       }),
       // 窺探只給本人；揭露所有人看得到；只在使用者的回合內存在

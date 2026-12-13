@@ -37,7 +37,7 @@ const Online = {
       gameOver: r => { if (!live()) return; Online.flush(); Online.all({ t: 'over', r }); setTimeout(() => live() && Screens.result(r), 900); },
       flash: (pid, slot) => { if (live()) { Table.flash(pid, slot); Online.all({ t: 'flash', pid, slot }); } },
     };
-    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, io });
+    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, full: !!R.settings.full, io });
     ms.forEach((m, i) => (m.seat = g.st.players.find(p => p.who === i).id));
     Object.assign(Online, { on: true, role: 'host', g, asks: {}, picks: {}, ready: {} });
     UI.g = g; UI.me = ms[0].seat; App.cfg.speed = R.settings.speed;
@@ -176,10 +176,11 @@ const Online = {
     Online.v = v;
     g.st = {
       players: v.players.map(p => (p.id === v.me ? s.me : {
-        id: p.id, seat: p.seat, name: p.name, human: p.human, kills: p.kills, coins: 0, used: {}, skill: p.skill, attacksLeft: 0,
+        id: p.id, seat: p.seat, name: p.name, human: p.human, kills: p.kills, coins: 0, used: {}, skill: p.skill, attacksLeft: 0, fx: p.fx, now: p.now,
         pieces: p.pieces.map(x => (x === 'empty' ? null : { king: x === 'king' })), hand: Array.from({ length: p.handCount }, () => ({})),
       })),
       turn: v.turn, round: v.round, over: v.over, result: v.result, alliances: v.alliances, truces: v.truces, marks: v.marks, log: Online.log, deck: [], discard: [],
+      full: v.full, skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties,
     };
     g._endTurn = s.active ? true : null;
     g.deadline = s.active && s.left != null ? Date.now() + s.left : null;

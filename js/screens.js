@@ -16,8 +16,11 @@ const Screens = {
         h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'))));
   },
   async pickLevel() {
-    const lv = await Dlg.choose('選擇 AI 難度（3 個 AI 都用這個難度）', AI_LEVELS.map(l => ({ label: (l.id === App.cfg.level ? '▶ ' : '') + l.name + '：' + { fool: '只會攻擊和防禦', dumb: '簡單策略，會接受結盟', normal: '一般策略，會主動結盟、隨機背叛', smart: '策略靈活，會欺騙，評估局勢才背叛' }[l.id], value: l.id })));
-    if (lv) { App.cfg.level = lv; App.save(); App.start(lv); }
+    const lv = await Dlg.choose('選擇 AI 難度（3 個 AI 都用這個難度）', AI_LEVELS.map(l => ({ label: (l.id === App.cfg.level ? '▶ ' : '') + l.name + '：' + { fool: '只會攻擊和防禦', dumb: '簡單策略，會接受結盟', normal: '一般策略，會主動結盟、隨機背叛', smart: '策略靈活，會欺騙，評估局勢才背叛', crazy: '最佳化操作：會推理國王位置，只在自己領先時收尾' }[l.id], value: l.id })));
+    if (!lv) return;
+    const full = await Dlg.choose('選擇牌組', [{ label: (App.cfg.full ? '' : '▶ ') + '基本牌組：15 種牌', value: 'basic' }, { label: (App.cfg.full ? '▶ ' : '') + '完整牌組：基本＋擴充，共 32 種牌', value: 'full' }]);
+    if (!full) return;
+    App.cfg.level = lv; App.cfg.full = full === 'full'; App.save(); App.start(lv);
   },
   // 開局選國王位置（單機不限時）
   pickKing() {
@@ -55,7 +58,7 @@ const Screens = {
       grid.innerHTML = '';
       if (k === 3) { grid.append(h('div', { class: 'skill-list' }, SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '' : '（被動）', h('br'), s.desc)))); return; }
       const list = CARDS.filter(c => (k === 0 ? true : k === 1 ? c.basic : !c.basic));
-      grid.append(h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: c.basic ? '基本牌組' : '擴充牌組（尚未開放）', xText: '關閉' }) }))));
+      grid.append(h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: c.basic ? '基本牌組' : '擴充牌組（完整牌組才會出現）', xText: '關閉' }) }))));
     };
     ['全部 32 種', '基本牌組 15 種', '擴充牌組 17 種', '國王技能 10 種'].forEach((t, i) => tabs.append(h('button', { class: 'btn', onclick: () => show(i) }, t)));
     body.append(tabs, grid); show(0);

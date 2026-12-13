@@ -1,9 +1,10 @@
 // 4 級 AI。只讀 game.view(pid)（合法資訊）和自己的記憶，不作弊。
 const AI = {
-  init(level) { return { level, known: {}, last: null, noKing: {}, exposed: false, grudge: {}, lastAttacker: null, stamp: -1, buys: 0 }; },
-  lv(g, pid) { return ['fool', 'dumb', 'normal', 'smart'].indexOf(g.ai[pid].level); },
+  init(level) { return { level, known: {}, last: null, noKing: {}, spy: {}, skills: {}, exposed: false, grudge: {}, lastAttacker: null, stamp: -1, buys: 0 }; },
+  lv(g, pid) { return ['fool', 'dumb', 'normal', 'smart', 'crazy'].indexOf(g.ai[pid].level); },
   rnd(p) { return Math.random() < p; },
-  val: { shield: 9, double: 8, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 5, disguise: 5, recruit: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1 },
+  val: { shield: 9, double: 8, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 5, disguise: 5, recruit: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1,
+    vault: 5, rob: 5, disarm: 4, sabotage: 4, bounty: 3, spy: 3, tax: 3, silence: 3, virus: 3, decoy: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, intel: 2, replace: 2, investigate: 1 },
 
   // ---------- 記憶 ----------
   observe(g, pid, info) {
@@ -12,7 +13,7 @@ const AI = {
       case 'mark':
         if (info.result === 'blocked') break;
         if (L === 2) m.last = { target: info.target, slot: info.slot, result: info.result };
-        if (L === 3) (m.known[info.target] ||= {})[info.slot] = info.result;
+        if (L >= 3) (m.known[info.target] ||= {})[info.slot] = info.result;
         break;
       case 'killed':
         if (info.target === pid) { if (L >= 1) m.exposed = false; break; }
@@ -22,22 +23,33 @@ const AI = {
       case 'moved': delete m.known[info.target]; delete m.noKing[info.target]; if (m.last && m.last.target === info.target) m.last = null; break;
       case 'inspected': if (info.result === 'king') m.exposed = true; break;
       case 'betray': if (info.victim === pid) m.grudge[info.by] = 1; break;
+      case 'spy': m.spy[info.target] = { ...info.counts, t: g.st.turnCount }; break;
+      case 'skill': m.skills[info.target] = info.skill; break;
     }
   },
   // 目前知道的情報：本回合標記＋記憶
   intel(g, pid, tid) {
     const v = g.view(pid), m = g.ai[pid], L = AI.lv(g, pid), r = {};
-    if (L === 3 && m.known[tid]) Object.assign(r, m.known[tid]);
+    if (L >= 3 && m.known[tid]) Object.assign(r, m.known[tid]);
     if (L === 2 && m.last && m.last.target === tid) r[m.last.slot] = m.last.result;
     v.marks.filter(x => x.target === tid && x.result !== 'blocked').forEach(x => { r[x.slot] = x.result; });
     const pcs = v.players[tid].pieces;
     Object.keys(r).forEach(s => { if (pcs[s] === 'empty' || pcs[s] === undefined) delete r[s]; });
+    if (L >= 4 && !m.noKing[tid] && !Object.values(r).includes('king')) {
+      const left = pcs.map((x, i) => (x !== 'empty' && r[i] !== 'guard' ? i : -1)).filter(i => i >= 0);
+      if (left.length === 1) r[left[0]] = 'king';
+    }
     return r;
   },
   kingOf(g, pid, tid) { const r = AI.intel(g, pid, tid); const s = Object.keys(r).find(k => r[k] === 'king'); return s === undefined ? null : +s; },
 
   // 公開分數估計：擊殺＋存活（國王不公開）
   est(v, id) { const p = v.players[id]; return p.kills + p.alive + (id === v.me ? (p.pieces.includes('king') ? 1 : 0) : 0.5); },
+  wouldWin(v, pid, extra = 1) { // 這一擊淘汰某人、遊戲結束時，自己會不會是第一
+    const me = v.players[pid], mine = me.kills + extra + me.alive + (me.pieces.includes('king') ? 1 : 0);
+    return v.players.every(p => p.id === pid || AI.est(v, p.id) < mine);
+  },
+  safeKill(g, pid, v, tid, extra = 1) { return AI.lv(g, pid) < 4 || v.players[tid].alive > 1 || AI.wouldWin(v, pid, extra); },
   leader(v) {
     const s = v.players.map(p => AI.est(v, p.id)), top = Math.max(...s);
     const ids = v.players.filter(p => s[p.id] === top).map(p => p.id);
@@ -56,7 +68,7 @@ const AI = {
     // 金幣
     if ((x = playable('coin'))) return { type: 'play', uid: x.c.uid };
     // 手牌太多就賣掉用不到的牌（每回合最多 2 張）
-    if (L >= 1 && hand.length > 8 && (m.sold || 0) < 2) {
+    if (L >= 1 && hand.length > (L >= 4 ? 5 : 8) && (m.sold || 0) < 2) {
       const junk = hand.filter(c => !g.cardTargets(pid, c.uid).length && CARD[c.id].color !== 'blue' || ['wind', 'truce'].includes(c.id))[0]
         || hand.slice().sort((a, b) => (AI.val[a.id] || 0) - (AI.val[b.id] || 0))[0];
       if (junk && (x = tryA({ type: 'sell', uid: junk.uid }))) { m.sold = (m.sold || 0) + 1; return x; }
@@ -72,10 +84,14 @@ const AI = {
     if (L >= 1 && m.buys < 3) {
       const cnt = id => hand.filter(c => c.id === id).length;
       const want = [];
-      if (cnt('shield') < (L === 3 ? 2 : 1)) want.push('shield');
+      if (cnt('shield') < (L >= 3 ? 2 : 1)) want.push('shield');
       if (L >= 2 && !has('peek') && me.coins >= 9) want.push('peek');
       if (L >= 2 && me.alive <= 2 && !has('recruit')) want.push('recruit');
-      if (L === 3 && !has('double') && me.coins >= 12) want.push('double');
+      if (L >= 3 && !has('double') && me.coins >= 12) want.push('double');
+      if (L >= 4 && me.alive < C.MAX_PIECES && !has('recruit')) want.push('recruit'); // 超扯：招募一顆＝存活 +1 分
+      if (L >= 4 && me.coins >= 14 && !has('peek')) want.push('peek'); // 有錢就買進攻牌
+      if (L >= 4 && me.coins >= 14 && me.attacksLeft > 0 && !has('scatter')) want.push('scatter');
+      if (L >= 4 && me.coins >= 14 && !has('steal')) want.push('steal');
       if (L >= 2 && me.coins >= 15) want.push('steal', 'scatter'); // 錢多就買進攻牌，避免只守不攻
       for (const id of want) {
         const keep = me.pieces.includes('king') || L < 2 ? 0 : 4; // 想存錢復活
@@ -95,13 +111,13 @@ const AI = {
     }
     const tgt = AI.pickTarget(g, pid, v, L);
     // 刺客
-    if (L >= 1 && me.skill === 'assassin' && tgt !== null && me.attacksLeft > 0 && (L === 1 ? AI.rnd(0.3) : AI.kingOf(g, pid, tgt) !== null || me.alive <= 3)) {
+    if (L >= 1 && me.skill === 'assassin' && tgt !== null && me.attacksLeft > 0 && (L === 1 ? AI.rnd(0.3) : L >= 4 || AI.kingOf(g, pid, tgt) !== null || me.alive <= 3)) {
       if ((x = tryA({ type: 'skill' }))) return x;
     }
     // 自爆：知道國王在哪時
     if (L >= 2 && me.skill === 'bomb' && tgt !== null) {
       const k = AI.kingOf(g, pid, tgt);
-      if (k !== null && me.alive >= 3 && (x = tryA({ type: 'skill', target: tgt, slot: k }))) return x;
+      if (k !== null && me.alive >= 3 && AI.safeKill(g, pid, v, tgt) && (x = tryA({ type: 'skill', target: tgt, slot: k }))) return x;
     }
     // 偵查
     if (L >= 1 && tgt !== null && me.attacksLeft > 0 && AI.kingOf(g, pid, tgt) === null) {
@@ -120,26 +136,71 @@ const AI = {
       if (rich && (x = playable('steal')) && (x = tryA({ type: 'play', uid: x.c.uid, target: rich.id }))) return x;
       if (me.attacksLeft > 0 && (x = playable('scatter'))) {
         let best = null, bc = 1;
-        x.t.forEach(t => { const n = v.players.filter(p => p.id !== pid && g.canAttack(pid, p.id) && p.pieces[t.slot] && p.pieces[t.slot] !== 'empty').length; if (n > bc) { bc = n; best = t.slot; } });
+        x.t.forEach(t => {
+          const hit = v.players.filter(p => p.id !== pid && g.canAttack(pid, p.id) && p.pieces[t.slot] && p.pieces[t.slot] !== 'empty');
+          if (hit.some(p => !AI.safeKill(g, pid, v, p.id, hit.length))) return;
+          if (hit.length > bc) { bc = hit.length; best = t.slot; }
+        });
         if (best !== null) return { type: 'play', uid: x.c.uid, slot: best };
       }
       if ((L < 3 || me.alive <= 3) && m.lastAttacker !== null && m.lastAttacker !== tgt && (x = playable('truce')) && (x = tryA({ type: 'play', uid: x.c.uid, target: m.lastAttacker }))) { m.lastAttacker = null; return x; }
       if (hand.length >= 5 && AI.rnd(0.3) && (x = playable('wind')) && x.t.length) return { type: 'play', uid: x.c.uid };
     }
+    // 擴充牌
+    if (L >= 1 && (x = AI.expansion(g, pid, v, L, m, tgt, hand, playable, tryA))) return x;
     // 攻擊
     if (me.attacksLeft > 0 && tgt !== null) {
       const slot = AI.pickSlot(g, pid, v, tgt, L);
       if (slot !== null && (x = tryA({ type: 'attack', target: tgt, slot }))) return x;
     }
     if (me.attacksLeft > 0) { // 退而求其次：任何合法目標
-      const all = g.targets(pid, 'attackSlot');
+      const all = g.targets(pid, 'attackSlot').filter(t => AI.safeKill(g, pid, v, t.target));
       if (all.length) { const t = S.pick(all); return { type: 'attack', target: t.target, slot: t.slot }; }
     }
     return { type: 'end' };
   },
 
+  expansion(g, pid, v, L, m, tgt, hand, playable, tryA) {
+    const me = v.players[pid], ld = AI.leader(v), others = v.players.filter(p => p.id !== pid);
+    const foe = ld !== null && ld !== pid && !g.st.alliances.some(a => (a.a === pid && a.b === ld) || (a.b === pid && a.a === ld)) ? ld : tgt;
+    const card = (id, t) => { const c = playable(id); return c && c.t.length ? tryA({ type: 'play', uid: c.c.uid, ...t }) : null; };
+    const most = others.slice().sort((a, b) => b.handCount - a.handCount)[0];
+    let x;
+    if ((x = card('tax'))) return x;
+    if (foe !== null && (x = card('rob', { target: foe }))) return x;
+    if (me.pieces.includes('king')) {
+      const gs = me.pieces.map((s, i) => (s === 'guard' && !me.decoys.includes(i) ? i : -1)).filter(i => i >= 0);
+      if (gs.length && (x = card('decoy', { slot: S.pick(gs) }))) return x;
+    }
+    if (foe !== null && (x = card('disarm', { target: foe }))) return x;
+    if (L >= 2 && foe !== null && (x = card('limit', { target: foe }))) return x;
+    if (most && most.handCount >= 3 && (x = card('silence', { target: most.id }))) return x;
+    if (most && most.handCount >= 2 && (x = card('sabotage', { target: most.id }))) return x;
+    if (most && most.handCount >= 4 && (x = card('virus', { target: most.id }))) return x;
+    if (L >= 2 && tgt !== null && !m.spy[tgt] && (x = card('spy', { target: tgt }))) return x;
+    if (L >= 2 && tgt !== null && me.coins >= (L >= 4 ? 5 : 8) && me.attacksLeft > 0 && !v.bounties.some(b => b.target === tgt) && (x = card('bounty', { target: tgt, amount: Math.min(3, me.coins - (L >= 4 ? 2 : 5)) }))) return x;
+    const pair = v.alliances.find(a => a.a !== pid && a.b !== pid);
+    if (pair && (L === 1 || pair.a === ld || pair.b === ld) && (x = card('divide', { target: pair.a }))) return x;
+    const unk = others.find(o => m.skills[o.id] === undefined);
+    if (unk && (x = card('investigate', { target: unk.id }))) return x;
+    if ((x = card('intel'))) return x;
+    // 嘲諷：自己有護盾撐得住才用
+    const shields = hand.filter(c => c.id === 'shield').length + (me.toughShield ? 1 : 0);
+    if (L >= 2 && shields >= 2 && me.alive >= 4 && (x = card('taunt'))) return x;
+    // 亂序：打亂自己沒有情報的對手（不損失自己的情報）
+    const blind = others.filter(o => o.alive >= 2 && !Object.keys(AI.intel(g, pid, o.id)).length);
+    if (blind.length && AI.rnd(0.5) && (x = card('shuffle', { target: S.pick(blind).id }))) return x;
+    // 替換：把用不到的牌換掉
+    const rp = playable('replace');
+    if (rp && rp.t.length) {
+      const junk = hand.filter(c => c.uid !== rp.c.uid && CARD[c.id].color !== 'blue' && !g.cardTargets(pid, c.uid).length);
+      if (junk.length && (x = tryA({ type: 'play', uid: rp.c.uid, uids: junk.map(c => c.uid) }))) return x;
+    }
+    return null;
+  },
+
   pickTarget(g, pid, v, L) {
-    const cand = v.players.filter(p => g.canAttack(pid, p.id)).map(p => p.id);
+    const cand = v.players.filter(p => g.attackable(pid, p.id) && AI.safeKill(g, pid, v, p.id)).map(p => p.id);
     if (!cand.length) return null;
     const m = g.ai[pid];
     if (m.target !== null && m.target !== undefined && cand.includes(m.target)) return m.target;
@@ -152,8 +213,11 @@ const AI = {
         if (AI.kingOf(g, pid, id) !== null) s += 3;
         if (m.grudge[id]) s += 3;
         s -= v.players[id].handCount * 0.6; // 手牌少的人比較可能沒有護盾
+        if (m.spy[id] && m.spy[id].blue === 0 && g.st.turnCount - m.spy[id].t < 4) s += 3; // 間諜看過沒有藍色牌
+        s += v.bounties.filter(b => b.target === id && b.by !== pid).reduce((a, b) => a + b.amount, 0) * 0.7; // 有懸賞
         // 自己領先時，去收掉棋子最少的人結束遊戲
-        if (L === 3 && (g.st.turnCount > 40 || myS > Math.max(...v.players.filter(p => p.id !== pid).map(p => AI.est(v, p.id))))) s += (10 - v.players[id].alive) * 2;
+        if (L >= 4 && v.players[id].alive <= 2 && AI.wouldWin(v, pid, v.players[id].alive)) s += 12; // 自己領先就收尾
+        if (L >= 3 && (g.st.turnCount > 40 || myS > Math.max(...v.players.filter(p => p.id !== pid).map(p => AI.est(v, p.id))))) s += (10 - v.players[id].alive) * 2;
         return s + Math.random() * (L === 2 ? 4 : 1);
       };
       t = cand.sort((a, b) => score(b) - score(a))[0];
@@ -178,7 +242,7 @@ const AI = {
       let go = false;
       if (L === 1) go = AI.rnd(0.03);
       else if (L === 2) go = AI.rnd(0.08);
-      else if (L === 3) go = ld === al && AI.est(v, al) >= AI.est(v, pid) + 3;
+      else if (L >= 3) go = ld === al && AI.est(v, al) >= AI.est(v, pid) + 3;
       if (go && g.legal(pid, { type: 'break', target: al })) return { type: 'break', target: al };
     }
     // 主動邀請：落後時找另一位落後的人一起打第一名
@@ -206,6 +270,7 @@ const AI = {
           order = isKing ? ['double', 'shield', 'frame', 'counter'] : ['shield', 'frame', 'counter'];
           if (ld !== null && ld !== req.attacker && req.frameTo.includes(ld) && by('frame')) return { uid: by('frame').uid, frameTo: ld };
         }
+        if (!AI.safeKill(g, pid, v, req.attacker)) order = order.filter(id => id !== 'counter'); // 超扯：落後時不反擊收尾
         for (const id of order) {
           const c = by(id); if (!c) continue;
           if (id === 'frame') { const ld = AI.leader(v); return { uid: c.uid, frameTo: req.frameTo.includes(ld) ? ld : S.pick(req.frameTo) }; }
@@ -216,16 +281,16 @@ const AI = {
       }
       case 'allyDefend': {
         if (L === 0) return false;
-        if (L === 3) return AI.leader(v) !== req.victim;
+        if (L >= 3) return AI.leader(v) !== req.victim;
         return AI.rnd(L === 1 ? 0.4 : 0.6);
       }
       case 'inspectDefend': {
         const by = id => req.options.find(c => c.id === id);
         if (req.truth === 'king') {
-          const c = L === 3 ? by('disguise') || by('curtain') : by('curtain') || by('disguise');
+          const c = L >= 3 ? by('disguise') || by('curtain') : by('curtain') || by('disguise');
           return c ? c.uid : null;
         }
-        if (L === 3 && by('disguise') && AI.rnd(0.4)) return by('disguise').uid; // 讓護衛看起來像國王
+        if (L >= 3 && by('disguise') && AI.rnd(0.4)) return by('disguise').uid; // 讓護衛看起來像國王
         return null;
       }
       case 'allyInvite': {
@@ -238,6 +303,11 @@ const AI = {
         return L === 0 ? S.pick(h).uid : h[0].uid;
       }
       case 'puppet': return S.pick(req.slots);
+      case 'robDefend': return req.options[0] ? req.options[0].uid : null; // 有保險庫就用
+      case 'intel': { // 把最沒用的牌放上面，讓下一位抽到
+        if (L < 2) return null;
+        return req.cards.slice().sort((a, b) => (AI.val[a.id] || 0) - (AI.val[b.id] || 0)).map(c => c.uid);
+      }
     }
     return null;
   },

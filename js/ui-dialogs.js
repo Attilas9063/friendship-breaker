@@ -46,14 +46,55 @@ const Dlg = {
   async useCard(c) {
     const g = UI.g, d = CARD[c.id], list = g.cardTargets(UI.me, c.uid);
     const play = t => UI.act({ type: 'play', uid: c.uid, ...t });
+    if (d.id === 'replace') { const u = await Dlg.multi(c); if (u) play({ uids: u }); return; }
     if (d.target === 'none') return play({});
     if (d.target === 'slotNo') {
       const s = await Dlg.choose(`${d.name}：選一個號位`, list.map(t => ({ label: `${t.slot + 1} 號位`, value: t.slot })));
       if (s !== null) play({ slot: s });
       return;
     }
-    const label = { anySlot: `${d.name}：點選一顆對手的棋子`, handPlayer: `${d.name}：點選一位對手`, player: `${d.name}：點選一位對手`, ownGuard: `${d.name}：點選你的一顆護衛` }[d.target];
-    UI.startTarget(label, list, play);
+    const who = `${d.name}：點選一位對手`;
+    const label = { anySlot: `${d.name}：點選一顆對手的棋子`, handPlayer: who, player: who, other: who, bounty: who, shufflePlayer: who,
+      allied: `${d.name}：點選有盟約的其中一人`, ownGuard: `${d.name}：點選你的一顆護衛`, decoyGuard: `${d.name}：點選你的一顆護衛當誘餌` }[d.target];
+    UI.startTarget(label, list, async t => {
+      if (d.id === 'bounty') { const n = await Dlg.amount(g.P(UI.me).coins); if (n) play({ ...t, amount: n }); return; }
+      play(t);
+    });
+  },
+  amount(max) { // 懸賞金額
+    return new Promise(res => {
+      let d;
+      const inp = h('input', { class: 'txt-in', type: 'number', min: 1, max, value: Math.min(3, max) });
+      const done = v => { d.close(); res(v); };
+      const ok = () => { const n = Math.floor(+inp.value); if (!(n >= 1 && n <= max)) return toast(`請輸入 1～${max}`); done(n); };
+      d = Dlg.open(h('div', {}, h('p', { class: 'hint' }, `先從你的金幣扣掉；金額公開。你有 💰 ${max}`), inp,
+        h('div', { class: 'row' }, h('button', { class: 'btn ok', onclick: ok }, '✔'), h('button', { class: 'btn no', onclick: () => done(null) }, '✖'))), { title: '🎯 懸賞金額', x: false });
+    });
+  },
+  multi(card) { // 替換：多選手牌
+    return new Promise(res => {
+      let d; const sel = new Set();
+      const list = UI.g.P(UI.me).hand.filter(x => x.uid !== card.uid);
+      const go = h('button', { class: 'btn primary', disabled: true }, '替換 0 張');
+      const els = list.map(x => { const e = Cards.el(x.id, { shop: x.shop, onclick: () => { sel.has(x.uid) ? sel.delete(x.uid) : sel.add(x.uid); e.classList.toggle('picked'); go.disabled = !sel.size; go.textContent = `替換 ${sel.size} 張`; } }); return e; });
+      go.addEventListener('click', () => { d.close(); res([...sel]); });
+      d = Dlg.open(h('div', {}, h('p', { class: 'hint' }, '點選要丟掉的牌，再從牌庫抽回同樣張數'), h('div', { class: 'row wrap' }, els),
+        h('div', { class: 'row' }, go, h('button', { class: 'btn', onclick: () => { d.close(); res(null); } }, '取消'))), { title: '♻ 替換', x: false });
+    });
+  },
+  order(cards) { // 情報：重新排序，第一張是最上面
+    return new Promise(res => {
+      let d; const arr = cards.slice(), box = h('div', { class: 'row' });
+      const draw = () => {
+        box.innerHTML = '';
+        arr.forEach((c, i) => box.append(h('div', { class: 'ord' }, h('div', { class: 'hint' }, i === 0 ? '最上面' : `第 ${i + 1} 張`), Cards.el(c.id, {}),
+          h('div', { class: 'row' }, h('button', { class: 'btn', disabled: i === 0, onclick: () => { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; draw(); } }, '◀'),
+            h('button', { class: 'btn', disabled: i === arr.length - 1, onclick: () => { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; draw(); } }, '▶')))));
+      };
+      draw();
+      d = Dlg.open(h('div', {}, h('p', { class: 'hint' }, '左邊是牌庫最上面，下一位玩家會先抽到'), box,
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { d.close(); res(arr.map(c => c.uid)); } }, '確定順序'))), { title: '📜 情報：重新排序', x: false, keep: true });
+    });
   },
 
   // ---------- 行動選單 ----------
@@ -78,6 +119,8 @@ const Dlg = {
     const sw = me.hand.find(c => c.id === 'swap');
     if (sw) { const x = { type: 'play', uid: sw.uid, slot }; opts.push({ label: '🔄 換位：國王移到這裡（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
     if (me.skill === 'phantom') { const x = { type: 'skill', slot }; opts.push({ label: '👻 幻影：國王移到這裡（國王技能）', value: x, disabled: !g.legal(UI.me, x) }); }
+    const dc = me.hand.find(c => c.id === 'decoy');
+    if (dc && !me.pieces[slot].king) { const x = { type: 'play', uid: dc.uid, slot }; opts.push({ label: me.pieces[slot].decoy ? '🪆 這顆已經是誘餌' : '🪆 誘餌：被窺探或揭露時顯示成國王（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
     if (!S.hasKing(me)) { const x = { type: 'revive', slot }; opts.push({ label: `👑 國王復活：讓這顆護衛成為國王（${C.REVIVE_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
     if (!opts.length) { toast(me.pieces[slot].king ? '這是你的國王' : '這是你的護衛'); return; }
     Dlg.choose(`你的 ${slot + 1} 號位（${me.pieces[slot].king ? '國王' : '護衛'}）`, opts).then(x => x && UI.act(x));
@@ -87,11 +130,19 @@ const Dlg = {
     if (!UI.free()) { toast('還沒輪到你'); return; }
     if (S.allied(g.st, UI.me, pid)) { const x = { type: 'break', target: pid }; opts.push({ label: `💔 絕交（${C.BREAK_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
     else { const x = { type: 'ally', target: pid }, busy = S.allyOf(g.st, UI.me).length ? '（你已有盟友，要先絕交）' : S.allyOf(g.st, pid).length ? '（對方已有盟友）' : ''; opts.push({ label: `🤝 邀請結盟（對方同意後扣 ${C.ALLY_COST} 金幣）${busy}`, value: x, disabled: !g.legal(UI.me, x) }); }
-    for (const id of ['steal', 'truce']) {
-      const c = me.hand.find(c => c.id === id);
-      if (c) { const x = { type: 'play', uid: c.uid, target: pid }; opts.push({ label: `${ICON.card(id)} ${CARD[id].name}（卡牌）`, value: x, disabled: !g.legal(UI.me, x) }); }
+    const seen = new Set();
+    for (const c of me.hand) { // 對玩家使用的牌
+      const d = CARD[c.id];
+      if (seen.has(c.id) || !['handPlayer', 'player', 'other', 'allied', 'shufflePlayer', 'bounty'].includes(d.target)) continue;
+      seen.add(c.id);
+      const x = { type: 'play', uid: c.uid, target: pid };
+      opts.push({ label: `${ICON.card(c.id)} ${d.name}（卡牌）`, value: x, disabled: !g.match(g.cardTargets(UI.me, c.uid), x) });
     }
-    Dlg.choose(g.name(pid), opts).then(x => x && UI.act(x));
+    Dlg.choose(g.name(pid), opts).then(async x => {
+      if (!x) return;
+      if (x.type === 'play' && CARD[me.hand.find(c => c.uid === x.uid)?.id]?.id === 'bounty') { const n = await Dlg.amount(me.coins); if (!n) return; x.amount = n; }
+      UI.act(x);
+    });
   },
   async skill() {
     const g = UI.g, me = g.P(UI.me), sk = SKILL[me.skill];
@@ -116,7 +167,7 @@ const Dlg = {
   // ---------- 商店 ----------
   shop() {
     const g = UI.g;
-    const grid = h('div', { class: 'shop-grid' }, CARDS.filter(c => c.basic && !c.noSale).map(c => {
+    const grid = h('div', { class: 'shop-grid' }, CARDS.filter(c => g.price(UI.me, c.id) !== null).map(c => {
       const pr = g.price(UI.me, c.id);
       return Cards.el(c.id, { price: pr, onclick: async () => {
         if (!UI.free()) return toast('只能在自己的回合購買');
@@ -172,6 +223,8 @@ const Dlg = {
           d = Dlg.open(h('div', { class: 'row' }, me.hand.map(c => Cards.el(c.id, { shop: c.shop, onclick: () => { d.close(); res(c.uid); } }))), { title: '🌬 大風吹：選一張牌傳給左邊的人', x: false, keep: true });
         });
       }
+      case 'robDefend': return Dlg.choose(`💰 ${g.name(req.by)} 搶劫你`, req.options.map(c => ({ label: `${ICON.card(c.id)} ${CARD[c.id].name}：${CARD[c.id].desc}`, value: c.uid })), K);
+      case 'intel': return Dlg.order(req.cards);
       case 'puppet': return Dlg.choose('🎎 魁儡發動：選一顆護衛成為新國王', req.slots.map(s => ({ label: `${s + 1} 號位`, value: s })), { keep: true, cancel: false });
     }
     return null;
