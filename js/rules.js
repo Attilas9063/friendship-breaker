@@ -69,16 +69,10 @@ class Game {
     this.io.update && this.io.update();
     await this.wait(1);
     try {
-      if (p.ai) {
-        for (let i = 0; i < 60 && !st.over; i++) {
-          const a = AI.nextAction(this, p.id);
-          if (!a || a.type === 'end') break;
-          const ok = await this.act(p.id, a);
-          if (!ok) break;
-          this.io.update && this.io.update();
-          await this.wait(1);
-        }
-      } else await this.humanTurn();
+      for (;;) { // 斷線時改由 AI 接手，重新連上後交回玩家
+        if (p.ai) { if (await this.aiTurn(p)) break; }
+        else { this.handover = false; await this.humanTurn(); if (!this.handover || st.over) break; }
+      }
     } finally {
       st.marks = st.marks.filter(m => m.owner !== p.id); // 情報標記只在使用者回合內
       this.tellAI(null, { type: 'marksCleared', owner: p.id });
@@ -87,13 +81,32 @@ class Game {
     this.io.update && this.io.update();
   }
 
+  async aiTurn(p) { // 回傳 false＝玩家回來了，剩下的時間交回給他
+    for (let i = 0; i < 60 && !this.st.over; i++) {
+      if (!p.ai) return false;
+      const a = AI.nextAction(this, p.id);
+      if (!a || a.type === 'end') break;
+      if (!(await this.act(p.id, a))) break;
+      this.io.update && this.io.update();
+      await this.wait(1);
+    }
+    return true;
+  }
+  // 連線版：玩家斷線改 AI 代打；重新連上交回
+  setAI(pid, level) {
+    const p = this.P(pid); if (p.ai) return;
+    p.ai = level; this.ai[pid] = this.ai[pid] || AI.init(level);
+    if (this.st.turn === pid && this._endTurn) { this.handover = true; if (this.busy) this.timedOut = true; else this.endHumanTurn(); }
+  }
+  setHuman(pid) { this.P(pid).ai = null; }
+
   // 真人回合：等 UI 呼叫 humanAct，時間到自動結束
   humanTurn() {
     return new Promise(res => {
       this._endTurn = res; this.timedOut = false;
       this.deadline = Date.now() + C.TURN_TIME * 1000;
       this._timer = setTimeout(() => { this.timedOut = true; if (!this.busy) this.endHumanTurn(); }, C.TURN_TIME * 1000);
-      this.io.turnStart && this.io.turnStart();
+      this.io.turnStart && this.io.turnStart(this.st.turn);
     });
   }
   endHumanTurn() {
@@ -101,8 +114,8 @@ class Game {
     const r = this._endTurn; this._endTurn = null; this.deadline = null;
     if (r) r();
   }
-  async humanAct(a) {
-    if (this.busy || !this._endTurn) return false;
+  async humanAct(a, pid) {
+    if (this.busy || !this._endTurn || (pid !== undefined && pid !== this.st.turn)) return false;
     if (a.type === 'end') { this.endHumanTurn(); return true; }
     this.busy = true; let ok = false;
     try { ok = await this.act(this.st.turn, a); } catch (e) { if (e !== GAMEOVER) throw e; }

@@ -121,7 +121,7 @@ const Dlg = {
       return Cards.el(c.id, { price: pr, onclick: async () => {
         if (!UI.free()) return toast('只能在自己的回合購買');
         if (g.P(UI.me).coins < pr) return toast('金幣不足');
-        if (await Dlg.confirm(`購買「${c.name}」，${pr} 金幣？`, c.desc)) { await UI.g.humanAct({ type: 'buy', id: c.id }); coins.textContent = `你有 💰 ${g.P(UI.me).coins}`; }
+        if (await Dlg.confirm(`購買「${c.name}」，${pr} 金幣？`, c.desc)) { await UI.g.humanAct({ type: 'buy', id: c.id }, UI.me); coins.textContent = `你有 💰 ${g.P(UI.me).coins}`; }
       } });
     }));
     const coins = h('div', { class: 'hint', style: 'text-align:left;font-size:1.1em' }, `你有 💰 ${g.P(UI.me).coins}`);

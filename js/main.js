@@ -46,3 +46,4 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && UI.tmode) { UI.tmode = null; Table.render(); }
 });
 App.load(); App.applyCfg(); App.fit(); Screens.menu();
+{ const room = new URLSearchParams(location.search).get('room'); if (room) Lobby.join(room); } // 打開邀請連結就直接加入

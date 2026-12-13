@@ -29,7 +29,7 @@ const UI = {
   myTurn() { const g = UI.g; return g && !g.st.over && g.st.turn === UI.me && !!g._endTurn; },
   free() { return UI.myTurn() && !UI.g.busy; },
   rel(pid) { return (pid - UI.me + UI.g.st.players.length) % UI.g.st.players.length; }, // 1 西 2 北 3 東
-  async act(a) { UI.tmode = null; Dlg.closeAll(); const ok = await UI.g.humanAct(a); if (!ok && !UI.g.st.over) toast('現在不能這樣做'); },
+  async act(a) { UI.tmode = null; Dlg.closeAll(); const ok = await UI.g.humanAct(a, UI.me); if (!ok && !UI.g.st.over) toast('現在不能這樣做'); },
   refresh() { cancelAnimationFrame(UI.raf); UI.raf = requestAnimationFrame(() => Table.render()); },
   startTarget(label, list, cb) {
     if (!list.length) { toast('沒有合法目標'); return; }
@@ -79,7 +79,7 @@ const Table = {
     const isPT = UI.isTarget(p.id, undefined);
     return h('div', { class: `opp ${pos} ${v.turn === p.id && !v.over ? 'active' : ''} ${isPT ? 'target-p' : ''}`, onclick: () => isPT && Table.pick({ target: p.id }) },
       h('div', { class: 'nm', onclick: e => { if (!isPT) { e.stopPropagation(); Dlg.playerMenu(p.id); } } },
-        h('span', { class: 'seat' }, SEAT_NAMES[UI.rel(p.id)]), p.name, ...Table.allyTags(v, p.id),
+        h('span', { class: 'seat' }, SEAT_NAMES[UI.rel(p.id)]), p.name, p.human && p.bot ? h('span', { class: 'bot' }, '🤖代打') : null, ...Table.allyTags(v, p.id),
         h('span', { class: 'hc' }, `🂠${p.handCount}　⚔${p.kills}`)),
       h('div', { class: 'pieces' }, p.pieces.map((_, i) => Table.piece(v, p.id, i))));
   },

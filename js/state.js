@@ -5,8 +5,8 @@ const S = {
   pick(a) { return a[Math.floor(Math.random() * a.length)]; },
   newCard(id, shop = false) { return { uid: ++S.uid, id, shop }; },
 
-  create({ names, humanIndex = 0, aiLevel = 'normal', skills = true }) {
-    const n = names.length;
+  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true }) {
+    const n = names.length, hum = humans || [humanIndex]; // 連線版可以有多名真人
     const deck = [];
     CARDS.filter(c => c.basic).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
     S.shuffle(deck);
@@ -16,7 +16,7 @@ const S = {
       const pieces = Array.from({ length: C.START_PIECES }, () => ({ king: false }));
       pieces[Math.floor(Math.random() * C.START_PIECES)].king = true;
       return {
-        id: seat, seat, name: names[who], human: who === humanIndex, ai: who === humanIndex ? null : aiLevel,
+        id: seat, seat, who, name: names[who], human: hum.includes(who), ai: hum.includes(who) ? null : aiLevel,
         pieces, coins: C.START_COINS, hand: [], kills: 0,
         skill: skills ? skillIds[seat] : null, used: {}, toughShield: false,
         attacksLeft: 0, attackMax: C.ATTACKS,
@@ -66,7 +66,7 @@ const S = {
       players: st.players.map(p => {
         const own = p.id === pid || st.over;
         return {
-          id: p.id, name: p.name, seat: p.seat, human: p.human, kills: p.kills,
+          id: p.id, name: p.name, seat: p.seat, human: p.human, bot: !!p.ai, kills: p.kills,
           handCount: p.hand.length, alive: S.alive(p), toughShield: p.toughShield,
           pieces: p.pieces.map(x => (!x ? 'empty' : own ? (x.king ? 'king' : 'guard') : 'piece')),
           hand: p.id === pid ? p.hand.map(c => ({ ...c })) : null,

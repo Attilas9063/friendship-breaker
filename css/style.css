@@ -132,3 +132,19 @@ input[type=range] { width: 220px; height: 30px; }
 }
 .king-pick .pc { width: 64px; height: 64px; font-size: 30px; }
 .king-pick .pc:hover { background: var(--gold); }
+
+/* 房間（階段 B） */
+.txt-in { font: inherit; font-size: 1.1em; padding: 10px 12px; border-radius: 8px; border: 2px solid #556; background: #12151c; color: #eee; min-width: 320px; user-select: text; }
+.room h2 { font-size: 40px; color: var(--gold); letter-spacing: 4px; }
+.room .invite { display: flex; gap: 8px; align-items: center; }
+.room .invite .txt-in { width: 520px; font-size: .9em; }
+.seats { display: grid; grid-template-columns: repeat(4, 190px); gap: 10px; }
+.seat-box { background: #313849; border-radius: 12px; padding: 14px 8px; text-align: center; min-height: 70px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.seat-box.empty { color: #889; border: 2px dashed #556; background: none; }
+.seat-box .tag { font-size: .75em; background: #6a4fb3; border-radius: 6px; padding: 1px 8px; }
+.seat-box .tag.you { background: #c8892f; }
+.room-set .set-row { margin: 6px 0; }
+.room .row { display: flex; gap: 12px; align-items: center; }
+.king-pick .pc.sel { background: var(--gold); color: #222; }
+.ready-list div { padding: 4px 0; font-size: 1.1em; }
+.opp .bot { font-size: .7em; background: #555; border-radius: 6px; padding: 0 5px; margin-left: 4px; }

@@ -1,14 +1,14 @@
 // 主選單、設定、圖鑑、公告、遊戲中選單、結算畫面
 const Screens = {
   menu() {
-    App.stop();
+    App.stop(); if (Lobby.role) Lobby.leave();
     const soon = t => h('button', { class: 'btn off', onclick: () => toast('即將推出') }, t, h('span', { class: 'soon' }, '即將推出'));
     $('#screen').innerHTML = '';
     $('#screen').append(h('div', { class: 'menu' },
       h('h1', {}, '友情破壞器'), h('div', { class: 'sub' }, VERSION),
       h('div', { class: 'main-btns' },
         h('button', { class: 'btn primary', onclick: () => Screens.pickLevel() }, '單機遊玩'), soon('快速配對'),
-        soon('創建房間'), soon('加入房間'),
+        h('button', { class: 'btn', onclick: () => Lobby.create() }, '創建房間'), h('button', { class: 'btn', onclick: () => Lobby.join() }, '加入房間'),
         soon('新手教學'), h('button', { class: 'btn', onclick: () => Screens.quit() }, '離開遊戲')),
       h('div', { class: 'small-btns' },
         h('button', { class: 'btn', onclick: () => Screens.codex() }, '📖 圖鑑'),
@@ -89,7 +89,7 @@ const Screens = {
         rows.map(s => h('tr', {}, [s.name + (s.out ? '（淘汰）' : ''), s.kills, s.alive, s.king ? '👑 存活 +1' : '倒下', s.score].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
       h('div', { class: 'hint' }, '得分＝擊殺數＋存活棋子數＋國王存活 1 分；同分時有國王的人獲勝'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
+        Online.on ? h('button', { class: 'btn primary', onclick: () => { d.close(); Online.again(); } }, '回到房間') : h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
         h('button', { class: 'btn', onclick: () => d.close() }, '看桌面'),
         h('button', { class: 'btn', onclick: () => { d.close(); Screens.menu(); } }, '回主選單'))), { title, x: false, keep: true });
   },
