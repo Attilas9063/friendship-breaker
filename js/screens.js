@@ -63,7 +63,7 @@ const Screens = {
       [...tabs.children].forEach((b, i) => b.classList.toggle('on', i === k));
       grid.innerHTML = '';
       if (k === 3) { grid.append(h('div', { class: 'skill-list' }, SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '' : '（被動）', h('br'), s.desc))),
-        h('h3', { style: 'margin:12px 0 6px' }, '升級棋子（花錢把護衛升級成職業，價格 5、6、7…；不公開）'),
+        h('h3', { style: 'margin:12px 0 6px' }, '升級棋子（花錢把小兵升級成職業，價格 5、6、7…；不公開）'),
         h('div', { class: 'skill-list' }, JOBS.map(j => h('div', {}, h('b', {}, `${j.icon} ${j.name}`), h('br'), j.desc)))); return; }
       const list = CARDS.filter(c => (k === 0 ? true : k === 1 ? c.basic : !c.basic));
       grid.append(h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: c.basic ? '基本牌組' : '擴充牌組（完整牌組才會出現）', xText: '關閉' }) }))));

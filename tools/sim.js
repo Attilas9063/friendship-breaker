@@ -9,7 +9,7 @@ vm.runInContext(src, ctx);
 const [N = 50, lv = 'normal', full = '1'] = process.argv.slice(2);
 const use = {}, err = [], win = {}, sk = {}, jb = {}; // sk／jb：國王技能、職業的［出場, 勝場］
 (async () => {
-  const stats = { turns: [], draws: 0, stuck: 0 };
+  const stats = { turns: [], draws: 0, stuck: 0, timeUp: 0 };
   for (let i = 0; i < +N; i++) {
     const bought = {};
     const io = { emit: ev => { const m = /使用了「(.+?)」/.exec(ev.text); if (m) use[m[1]] = (use[m[1]] || 0) + 1;
@@ -34,10 +34,10 @@ const use = {}, err = [], win = {}, sk = {}, jb = {}; // sk／jb：國王技能�
         (bought[p.id] || new Set(['（沒升級）'])).forEach(j => { const a = (jb[j] ||= [0, 0]); a[0]++; a[1] += w; });
       });
     }
-    stats.turns.push(g.st.turnCount); if (g.st.result && g.st.result.draw) stats.draws++;
+    stats.turns.push(g.st.turnCount); if (g.st.result && g.st.result.draw) stats.draws++; if (g.st.result && g.st.result.timeUp) stats.timeUp++;
   }
   const t = stats.turns.sort((a, b) => a - b);
-  console.log(`${process.env.P || 4}人 ${process.env.M || 'elim'} ${lv} full=${full} 局數 ${t.length} 平均回合 ${(t.reduce((a, b) => a + b, 0) / t.length).toFixed(1)} 最長 ${t[t.length - 1]} 平局 ${stats.draws} 卡住 ${stats.stuck} 錯誤 ${err.length}`);
+  console.log(`${process.env.P || 4}人 ${process.env.M || 'elim'} ${lv} full=${full} 局數 ${t.length} 平均回合 ${(t.reduce((a, b) => a + b, 0) / t.length).toFixed(1)} 最長 ${t[t.length - 1]} 平局 ${stats.draws} 輪數到上限 ${stats.timeUp} 卡住 ${stats.stuck} 錯誤 ${err.length}`);
   if (err.length) console.log([...new Set(err)].slice(0, 5).join('\n---\n'));
   if (process.env.MIX) console.log('各座位勝場（平局均分）', process.env.MIX, JSON.stringify(win));
   if (process.env.USE) console.log(JSON.stringify(use));

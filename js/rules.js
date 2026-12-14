@@ -63,6 +63,8 @@ class Game {
         await this.playTurn();
         if (st.over) break;
         do { st.turn = (st.turn + 1) % st.players.length; if (st.turn === 0) st.round++; } while (st.players[st.turn].out); // 跳過幽靈
+        if (st.round > C.MAX_ROUNDS) { this.timeEnd(); break; } // 輪數上限
+        if (st.round === C.MAX_ROUNDS && !st.lastRound) { st.lastRound = true; this.emit(`最終輪！第 ${C.MAX_ROUNDS} 輪結束後遊戲結束`, '⏰', null, 'turn'); }
         if (st.turnCount > 1500) { st.stuck = true; break; }
       }
     } catch (e) { if (e !== GAMEOVER) throw e; }
@@ -90,7 +92,7 @@ class Game {
     this.emit(`輪到 ${p.name}`, '▶', null, 'turn');
     this.emit(`你獲得 ${inc} 金幣`, '💰', [p.id], 'minor');
     this.turnStartEffects(p);
-    p.attackMax = C.ATTACKS + (S.skillOn(p, 'assassin') ? 1 : 0) + S.jobs(p, 'warrior'); p.attacksLeft = p.now.disarm ? 0 : p.attackMax;
+    p.attackMax = C.ATTACKS + (S.skillOn(p, 'assassin') ? 1 : 0) + S.jobs(p, 'warrior'); p.attacksLeft = p.now.disarm || st.round === 1 ? 0 : p.attackMax; // 第一輪禁止攻擊
     if (p.now.disarm) this.emit(`${p.name} 被繳械，這回合不能攻擊`, '🚫');
     if (p.now.silence) this.emit(`${p.name} 被沉默，這回合不能使用手牌`, '🤐');
     if (p.now.limit) this.emit(`${p.name} 被限制，跳過抽牌`, '⛓');
@@ -118,21 +120,17 @@ class Game {
   // 回合開始時自動觸發：堅韌、號召、牧師、洞察
   turnStartEffects(p) {
     const st = this.st;
-    p.pieces.forEach((x, i) => { // 職業最多存續 5 輪，到期退回成護衛
-      if (!x || !x.job) return;
-      x.jobLeft = (x.jobLeft ?? C.JOB_ROUNDS) - 1;
-      if (x.jobLeft <= 0) { this.emit(`${i + 1} 號位的${JOB[x.job].name}存續滿 ${C.JOB_ROUNDS} 輪，退回成護衛`, '⏳', [p.id]); delete x.job; delete x.jobLeft; }
-    });
+    p.pieces.forEach(x => x && delete x.fresh); // 新棋子的保護到自己的下回合開始為止
     if (S.skillOn(p, 'tough') && !p.toughShield) { p.toughShield = true; this.emit('堅韌：你的國王獲得 1 個護盾', '🛡', [p.id], 'minor'); }
-    if (S.skillOn(p, 'rally') && S.alive(p) < C.MAX_PIECES) { this.addPiece(p, { king: false }); this.emit(`${p.name} 招募了一顆護衛`, '➕'); }
+    if (S.skillOn(p, 'rally') && S.alive(p) < C.MAX_PIECES) { this.addPiece(p, { king: false, fresh: true }); this.emit(`${p.name} 招募了一顆小兵`, '➕'); }
     for (const pr of p.pieces.filter(x => x && x.job === 'priest' && !x.king)) {
       if (S.alive(p) >= 5 || !p.grave.length) break;
       const g = p.grave.pop(); pr.spent = true;
-      const keep = g.job && (g.jobLeft ?? 1) > 0 && S.jobs(p, g.job) < C.JOB_MAX; // 超過上限或已退回：復活成普通護衛
-      const obj = keep ? { king: false, job: g.job, jobLeft: g.jobLeft } : { king: false };
+      const keep = g.job && S.jobs(p, g.job) < C.JOB_MAX; // 超過同職業上限：復活成普通小兵
+      const obj = keep ? { king: false, job: g.job, fresh: true } : { king: false, fresh: true };
       const slot = p.pieces[g.slot] ? this.addPiece(p, obj) : ((p.pieces[g.slot] = obj), g.slot);
       this.emit(`${p.name} 的一顆棋子復活了`, '✚');
-      this.emit(`牧師：${slot + 1} 號位復活${keep ? '（' + JOB[g.job].name + '）' : '（護衛）'}`, '✚', [p.id], 'minor');
+      this.emit(`牧師：${slot + 1} 號位復活${keep ? '（' + JOB[g.job].name + '）' : '（小兵）'}`, '✚', [p.id], 'minor');
     }
     if (S.skillOn(p, 'insight')) { // 洞察：輪到自己時得知所有國王位置
       S.others(st, p.id).forEach(o => { const k = S.kingSlot(o); if (k >= 0) { st.marks.push({ owner: p.id, target: o.id, slot: k, result: 'king', public: false }); this.tellAI([p.id], { type: 'mark', target: o.id, slot: k, result: 'king' }); } });
@@ -215,7 +213,8 @@ class Game {
     const base = id === 'tax' ? this.st.players.length : typeof card === 'object' && card.paid != null ? card.paid : c.price;
     return Math.max(0, base - 1) + (pid !== undefined && S.skillOn(this.P(pid), 'merchant') ? 1 : 0);
   }
-  upgradePrice(pid) { return C.UPGRADE_BASE + (this.P(pid).upgrades || 0); }
+  upgradePrice(pid) { return C.UPGRADE_BASE + this.P(pid).pieces.filter(x => x && !x.king && x.job).length; } // 5＋場上職業棋子數
+  recruitPrice(pid) { return this.P(pid).pieces.filter(x => x && !x.king).length + 1; } // 手下數 +1
   trickCards() { return S.deckCards(this.st.full, this.st.skillsOn).filter(c => c.color === 'red').map(c => c.id); } // 狡詐：當下牌組的紅牌
   canResist(tid) { const t = this.P(tid); return t.hand.some(c => c.id === 'resist') || (S.skillOn(t, 'caution') && !t.used.caution); }
   // 回傳合法目標清單；空陣列＝不能打出（變灰）
@@ -225,13 +224,13 @@ class Game {
     switch (kind) {
       case 'none': return [{}];
       case 'anySlot': return others.flatMap(o => S.pieceSlots(o).map(s => ({ target: o.id, slot: s })));
-      case 'attackSlot': return others.filter(o => this.attackable(pid, o.id)).flatMap(o => S.pieceSlots(o).map(s => ({ target: o.id, slot: s })));
+      case 'attackSlot': return others.filter(o => this.attackable(pid, o.id)).flatMap(o => S.pieceSlots(o).filter(s => !o.pieces[s].fresh).map(s => ({ target: o.id, slot: s })));
       case 'handPlayer': return others.filter(o => o.hand.length > 0).map(o => ({ target: o.id }));
       case 'player': return others.filter(o => !S.truced(st, pid, o.id)).map(o => ({ target: o.id }));
       case 'ownGuard': return S.hasKing(p) ? S.guardSlots(p).map(s => ({ slot: s })) : [];
       case 'standGuard': return S.hasKing(p) ? S.guardSlots(p).filter(s => !p.pieces[s].stand).map(s => ({ slot: s })) : [];
-      case 'duelSlot': return p.attacksLeft > 0 ? others.filter(o => this.attackable(pid, o.id) && o.hand.length > 0).flatMap(o => S.pieceSlots(o).filter(s => p.pieces[s]).map(s => ({ target: o.id, slot: s }))) : [];
-      case 'convertSlot': return S.alive(p) < C.MAX_PIECES ? others.filter(o => S.alive(o) >= 2).flatMap(o => S.pieceSlots(o).map(s => ({ target: o.id, slot: s }))) : [];
+      case 'duelSlot': return p.attacksLeft > 0 ? others.filter(o => this.attackable(pid, o.id) && o.hand.length > 0).flatMap(o => S.pieceSlots(o).filter(s => p.pieces[s] && !o.pieces[s].fresh).map(s => ({ target: o.id, slot: s }))) : [];
+      case 'convertSlot': return S.alive(p) < C.MAX_PIECES ? others.filter(o => S.alive(o) >= 2).flatMap(o => S.pieceSlots(o).filter(s => !o.pieces[s].fresh).map(s => ({ target: o.id, slot: s }))) : [];
       case 'other': return others.map(o => ({ target: o.id }));
       case 'allied': return others.filter(o => S.allyOf(st, o.id).some(x => x !== pid)).map(o => ({ target: o.id }));
       case 'decoyGuard': return S.guardSlots(p).filter(s => !p.pieces[s].decoy).map(s => ({ slot: s }));
@@ -268,7 +267,7 @@ class Game {
     if (sk.once && p.used[p.skill]) return [];
     switch (p.skill) {
       case 'tank': return [{}];
-      case 'berserk': return (p.used.berserk || 0) >= C.BERSERK_MAX || (p.now && p.now.disarm) ? [] : p.hand.filter(c => CARD[c.id].color === 'red').map(c => ({ uid: c.uid }));
+      case 'berserk': return (p.used.berserk || 0) >= C.BERSERK_MAX || (p.now && p.now.disarm) || this.st.round === 1 ? [] : p.hand.filter(c => CARD[c.id].color === 'red').map(c => ({ uid: c.uid }));
       case 'trick': return this.trickCards().flatMap(id => this.idTargets(pid, id, 0).map(t => ({ ...t, as: id })));
     }
     return this.targets(pid, sk.target);
@@ -282,7 +281,9 @@ class Game {
     if (st.turn !== pid) return '還沒輪到你';
     switch (a.type) {
       case 'attack': {
+        if (st.round === 1) return '第一輪不能攻擊，大家先布局';
         if (p.now && p.now.disarm) return '你被繳械，這回合不能攻擊';
+        if (this.P(a.target).pieces[a.slot]?.fresh) return '新棋子保護中，到他的下回合前不能攻擊';
         if (p.attacksLeft <= 0) return '本回合攻擊次數已用完';
         if (S.allied(st, pid, a.target)) return '盟友之間不能互相攻擊';
         if (S.truced(st, pid, a.target)) return '你們停戰中，不能互相攻擊';
@@ -295,12 +296,13 @@ class Game {
         const sk = SKILL[p.skill];
         if (!S.hasKing(p)) return '你的國王不在，不能用國王技能';
         if (sk && sk.once && p.used[p.skill]) return '這個技能本輪已經用過了';
-        if (p.skill === 'berserk') return p.now && p.now.disarm ? '你被繳械，不能攻擊' : (p.used.berserk || 0) >= C.BERSERK_MAX ? `這回合已經換了 ${C.BERSERK_MAX} 次` : '手上沒有紅色牌';
+        if (p.skill === 'berserk') return st.round === 1 ? '第一輪不能攻擊' : p.now && p.now.disarm ? '你被繳械，不能攻擊' : (p.used.berserk || 0) >= C.BERSERK_MAX ? `這回合已經換了 ${C.BERSERK_MAX} 次` : '手上沒有紅色牌';
         return '這個技能本輪已經用過，或目前沒有合法目標';
       }
       case 'revive': if (p.coins < C.REVIVE_COST) return `金幣不足（需要 ${C.REVIVE_COST}）`; break;
       case 'buy': return '金幣不足，無法購買';
-      case 'ally': if (st.final) return '只剩兩人，不能再結盟'; if (p.coins < C.ALLY_COST) return `金幣不足（需要 ${C.ALLY_COST}）`; if (p.used.invited?.[a.target]) return '這回合已經邀請過他了'; return '你或對方已經有盟友';
+      case 'ally': if (st.final) return '只剩兩人，不能再結盟'; if (this.P(a.target).out) return '對方是幽靈，不能結盟';
+      case 'recruit': return S.alive(p) >= C.MAX_PIECES ? `棋子已經 ${C.MAX_PIECES} 顆` : `金幣不足（需要 ${this.recruitPrice(pid)}）`; if (p.coins < C.ALLY_COST) return `金幣不足（需要 ${C.ALLY_COST}）`; if (p.used.invited?.[a.target]) return '這回合已經邀請過他了'; return '你或對方已經有盟友';
       case 'break': if (p.coins < C.BREAK_COST) return `金幣不足（需要 ${C.BREAK_COST}）`; break;
       case 'upgrade': { const x = p.pieces[a.slot]; if (!x) return '這個位置沒有棋子'; if (x.king) return '國王不能升級'; if (x.job) return '這顆已經有職業了'; if (JOB[a.job] && S.jobs(p, a.job) >= C.JOB_MAX) return `同職業最多 ${C.JOB_MAX} 顆`; return `金幣不足（需要 ${this.upgradePrice(pid)}）`; }
       case 'thief': return S.jobs(p, 'thief') <= (p.used.thief || 0) ? '盜賊本輪已經用過了' : '這張牌已經是免費的';
@@ -312,7 +314,8 @@ class Game {
     const st = this.st, p = this.P(pid);
     if (st.over || st.turn !== pid) return false;
     switch (a.type) {
-      case 'attack': return p.attacksLeft > 0 && this.attackable(pid, a.target) && !!(this.P(a.target).pieces[a.slot]);
+      case 'attack': return p.attacksLeft > 0 && this.attackable(pid, a.target) && !!(this.P(a.target).pieces[a.slot]) && !this.P(a.target).pieces[a.slot].fresh;
+      case 'recruit': return S.alive(p) < C.MAX_PIECES && p.coins >= this.recruitPrice(pid);
       case 'play': return this.match(this.cardTargets(pid, a.uid), a) && this.playExtra(p, a, p.hand.find(x => x.uid === a.uid).id);
       case 'buy': { const pr = this.price(pid, a.id); return pr !== null && p.coins >= pr; }
       case 'skill': return this.match(this.skillTargets(pid), a) && (p.skill !== 'trick' || this.playExtra(p, a, a.as));
@@ -320,7 +323,7 @@ class Game {
       case 'upgrade': { const x = p.pieces[a.slot]; return !!x && !x.king && !x.job && !!JOB[a.job] && S.jobs(p, a.job) < C.JOB_MAX && p.coins >= this.upgradePrice(pid); }
       case 'thief': { const c = p.hand.find(x => x.uid === a.uid); return !!c && !c.free && S.jobs(p, 'thief') > (p.used.thief || 0); }
       case 'revive': return !S.hasKing(p) && p.coins >= C.REVIVE_COST && !!(p.pieces[a.slot]);
-      case 'ally': return !st.final && a.target !== pid && !S.allyOf(st, pid).length && !S.allyOf(st, a.target).length && p.coins >= C.ALLY_COST && !p.used.invited?.[a.target];
+      case 'ally': return !st.final && a.target !== pid && !p.out && !this.P(a.target).out && !S.allyOf(st, pid).length && !S.allyOf(st, a.target).length && p.coins >= C.ALLY_COST && !p.used.invited?.[a.target];
       case 'break': return S.allied(st, pid, a.target) && p.coins >= C.BREAK_COST;
     }
     return false;
@@ -361,9 +364,15 @@ class Game {
         this.emit(`你花 ${C.REVIVE_COST} 金幣讓 ${a.slot + 1} 號位成為新國王`, '👑', [pid]);
         break;
       }
+      case 'recruit': {
+        const pr = this.recruitPrice(pid); p.coins -= pr; const s = this.addPiece(p, { king: false, fresh: true });
+        this.emit(`${p.name} 招募了一顆小兵`, '➕');
+        this.emit(`你花 ${pr} 金幣招募了 ${s + 1} 號位`, '➕', [pid], 'minor');
+        break;
+      }
       case 'upgrade': { // 不公開
         const pr = this.upgradePrice(pid); p.coins -= pr; p.upgrades++;
-        Object.assign(p.pieces[a.slot], { job: a.job, jobLeft: C.JOB_ROUNDS }); delete p.pieces[a.slot].stand;
+        p.pieces[a.slot].job = a.job; delete p.pieces[a.slot].stand;
         this.emit(`你花 ${pr} 金幣把 ${a.slot + 1} 號位升級成${JOB[a.job].name}`, JOB[a.job].icon, [pid]);
         break;
       }
@@ -427,9 +436,8 @@ class Game {
       case 'reveal': await this.inspect(pid, a.target, a.slot, true); break;
       case 'swap': this.swapKing(p, a.slot); this.tellAI(null, { type: 'moved', target: pid }); break;
       case 'recruit': {
-        const e = p.pieces.findIndex(x => !x);
-        if (e >= 0) p.pieces[e] = { king: false }; else p.pieces.push({ king: false });
-        this.emit(`${p.name} 招募了一顆護衛`, '➕');
+        this.addPiece(p, { king: false, fresh: true });
+        this.emit(`${p.name} 招募了一顆小兵`, '➕');
         break;
       }
       case 'steal': {
@@ -572,13 +580,14 @@ class Game {
     await this.wait(0.7);
     if (val(mine) === val(theirs)) { this.emit('決鬥平手，雙方都沒事', '🤝'); this.compensate(tid); return; }
     const win = val(mine) > val(theirs) ? pid : tid, lose = win === pid ? tid : pid;
-    if (this.P(lose).pieces[slot]) await this.destroy(win, lose, slot, win);
+    if (this.P(lose).pieces[slot]?.fresh) this.emit(`${this.name(lose)} 的 ${slot + 1} 號位是新棋子，受保護`, '✨');
+    else if (this.P(lose).pieces[slot]) await this.destroy(win, lose, slot, win);
     this.compensate(tid);
   }
-  // 策反：只能策反沒有職業的護衛；國王或有職業的棋子會失敗（使用者看得到是什麼）
+  // 策反：只能策反沒有職業的小兵；國王或有職業的棋子會失敗（使用者看得到是什麼）
   async convert(pid, tid, slot) {
     const st = this.st, p = this.P(pid), t = this.P(tid), x = t.pieces[slot];
-    if (!x || S.alive(p) >= C.MAX_PIECES) { this.emit('策反沒有效果', '🧲'); return; }
+    if (!x || S.alive(p) >= C.MAX_PIECES || x.fresh) { this.emit('策反沒有效果', '🧲'); return; }
     if (x.king || x.job) {
       const what = x.king ? '國王' : JOB[x.job].name;
       this.emit(`策反 ${t.name} 的 ${slot + 1} 號位失敗了`, '🧲');
@@ -672,7 +681,7 @@ class Game {
       }
     }
     this.st.marks.push({ owner: pid, target: tid, slot, result, public: pub });
-    const txt = { king: '國王', guard: '護衛', blocked: '什麼都看不到' }[result];
+    const txt = { king: '國王', guard: '小兵', blocked: '什麼都看不到' }[result];
     this.emit(`${t.name} 的 ${slot + 1} 號位：${txt}`, ICON.mark(result), pub ? null : [pid]);
     this.tellAI(pub ? null : [pid], { type: 'mark', target: tid, slot, result });
     this.tellAI([tid], { type: 'inspected', slot, result });
@@ -704,7 +713,8 @@ class Game {
     const stand = pc && pc.king ? t.pieces.findIndex(x => x && !x.king && x.stand) : -1;
     // 所有擋下攻擊的方式，公開訊息一律是「攻擊被阻擋」；是什麼擋的只有被攻擊的人知道
     const blk = (why, to = [tid]) => { blocked = true; this.emit(`${this.name(aid)} 對 ${t.name} 的攻擊被阻擋`, '🛡'); this.emit(why, '🛡', to, 'minor'); };
-    if (pc && pc.king && t.tank && t.tank.shields > 0) { t.tank.shields--; blk(`坦克護盾擋下（剩 ${t.tank.shields} 次）`); }
+    if (pc && pc.fresh) blk('新棋子保護中');
+    else if (pc && pc.king && t.tank && t.tank.shields > 0) { t.tank.shields--; blk(`坦克護盾擋下（剩 ${t.tank.shields} 次）`); }
     else if (pc && pc.king && t.toughShield) { t.toughShield = false; blk('堅韌的護盾擋下了攻擊'); }
     else if (stand >= 0) {
       delete t.pieces[stand].stand; [t.pieces[stand], t.pieces[slot]] = [t.pieces[slot], t.pieces[stand]];
@@ -756,7 +766,7 @@ class Game {
   async destroy(aid, tid, slot, credit) {
     const t = this.P(tid), piece = t.pieces[slot];
     t.pieces[slot] = null;
-    t.grave.push({ slot, job: piece.job || null, jobLeft: piece.jobLeft }); // 牧師復活用
+    t.grave.push({ slot, job: piece.job || null }); // 牧師復活用
     this.P(credit).kills++;
     const bs = this.st.bounties.filter(b => b.target === tid);
     if (bs.length) {
@@ -766,7 +776,7 @@ class Game {
     }
     this.emit(`${t.name} 的 ${slot + 1} 號位棋子被打掉了`, '💀', null, 'kill');
     const who = [...new Set([aid, tid])];
-    this.emit(`被打掉的是${piece.king ? '國王！' : '護衛'}`, piece.king ? '👑' : '✖', who);
+    this.emit(`被打掉的是${piece.king ? '國王！' : '小兵'}`, piece.king ? '👑' : '✖', who);
     this.tellAI(who, { type: 'killed', target: tid, slot, king: piece.king });
     if (piece.king && t.skill === 'puppet' && !t.used.puppet && S.guardSlots(t).length) { // 魁儡：每輪一次
       t.used.puppet = true;
@@ -797,6 +807,28 @@ class Game {
     this.emit(`${out} 被淘汰，遊戲結束！`, '🏁', null, 'turn');
     this.io.gameOver && this.io.gameOver(st.result);
     if (this._endTurn) this.endHumanTurn();
+    throw GAMEOVER;
+  }
+
+  // 輪數上限：直接結束。淘汰模式比分數；生存模式比存活棋子數，同數比擊殺
+  timeEnd() {
+    const st = this.st;
+    st.over = true;
+    if (st.mode === 'surv') {
+      const left = st.players.filter(p => !p.out), key = p => S.alive(p) * 1000 + p.kills;
+      left.sort((a, b) => key(b) - key(a)).forEach((p, i, arr) => { p.place = i && key(p) === key(arr[i - 1]) ? arr[i - 1].place : i + 1; });
+      const w = left.filter(p => p.place === 1);
+      const scores = st.players.map(p => ({ id: p.id, name: p.name, kills: p.kills, alive: S.alive(p), king: S.hasKing(p), place: p.place, out: !!p.out }));
+      st.result = { scores, winners: w.map(p => p.id), draw: w.length > 1, mode: 'surv', timeUp: true };
+    } else {
+      const scores = st.players.map(p => ({ id: p.id, name: p.name, kills: p.kills, alive: S.alive(p), king: S.hasKing(p), score: S.scoreOf(p), out: false }));
+      const top = Math.max(...scores.map(s => s.score));
+      let w = scores.filter(s => s.score === top);
+      if (w.length > 1) { const k = w.filter(s => s.king); if (k.length === 1) w = k; }
+      st.result = { scores, winners: w.map(s => s.id), draw: w.length > 1, timeUp: true };
+    }
+    this.emit(`${C.MAX_ROUNDS} 輪打完，遊戲結束！`, '⏰', null, 'turn');
+    this.io.gameOver && this.io.gameOver(st.result);
     throw GAMEOVER;
   }
 

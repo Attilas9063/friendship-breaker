@@ -181,7 +181,7 @@ const Online = {
     g.st = {
       players: v.players.map(p => (p.id === v.me ? s.me : {
         id: p.id, seat: p.seat, name: p.name, human: p.human, kills: p.kills, coins: 0, used: {}, skill: p.skill, attacksLeft: 0, fx: p.fx, now: p.now, tank: p.tank, curtain: p.curtain, grave: [], upgrades: 0, out: p.out, place: p.place, ghost: {},
-        pieces: p.pieces.map(x => (x === 'empty' ? null : { king: x === 'king' })), hand: Array.from({ length: p.handCount }, () => ({})),
+        pieces: p.pieces.map((x, i) => (x === 'empty' ? null : { king: x === 'king', fresh: (p.fresh || []).includes(i) })), hand: Array.from({ length: p.handCount }, () => ({})),
       })),
       turn: v.turn, round: v.round, over: v.over, result: v.result, alliances: v.alliances, truces: v.truces, marks: v.marks, log: Online.log, deck: [], discard: [],
       full: v.full, skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties, mode: v.mode, final: v.final,

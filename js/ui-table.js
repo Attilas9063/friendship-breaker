@@ -82,7 +82,8 @@ const Table = {
     });
     root.append(h('div', { class: 'center' }, h('div', { class: 'feed', id: 'feed' })));
     Table.renderFeed();
-    root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店')));
+    root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店'), h('b', { class: 'shop-name' }, v.players[UI.me].name)));
+    root.append(h('div', { class: 'round-tag' }, `🕐 第 ${Math.min(v.round, C.MAX_ROUNDS)}／${C.MAX_ROUNDS} 輪${v.round === 1 ? '（禁止攻擊）' : v.round >= C.MAX_ROUNDS ? '（最終輪）' : ''}`));
     root.append(Table.me(v));
     if (UI.focus != null && UI.focus !== UI.me && v.players[UI.focus]) root.append(Table.opp(v, v.players[UI.focus]));
     if (g.paused) root.append(h('div', { class: 'pause-ov' }, h('div', {}, Online.on ? '⏸ 暫停中（房主暫停）' : '⏸ 暫停中'),
@@ -121,14 +122,14 @@ const Table = {
     const mk = v.marks.filter(m => m.target === pid && m.slot === slot).pop();
     const isT = UI.isTarget(pid, slot);
     const sk = p.skins && p.skins[slot] && SKINS.find(x => x[0] === p.skins[slot]);
-    const icon = sk ? sk[1] : own ? (s === 'king' ? '👑' : '♟') : p.tank && p.tank.slot === slot ? '🏰' : '♟';
     const job = p.jobs && p.jobs[slot];
+    const icon = sk ? sk[1] : own ? (s === 'king' ? '👑' : job ? JOB[job].icon : '♟') : p.tank && p.tank.slot === slot ? '🏰' : '♟'; // 職業直接換掉棋子的樣子
+    const fresh = p.fresh && p.fresh.includes(slot);
     return h('div', {
-      class: `pc ${isT ? 'target' : ''}`, id: `pc-${pid}-${slot}`, title: job ? JOB[job].name : null,
+      class: `pc ${isT ? 'target' : ''} ${job ? 'job-' + job : ''} ${fresh ? 'fresh' : ''}`, id: `pc-${pid}-${slot}`, title: job ? JOB[job].name : fresh ? '新棋子：到他的下回合前受保護' : null,
       onclick: e => { e.stopPropagation(); Table.clickPiece(pid, slot); },
     }, icon, h('span', { class: 'no' }, slot + 1), mk ? h('span', { class: 'mk' }, ICON.mark(mk.result)) : null,
       pid === UI.me && p.decoys && p.decoys.includes(slot) ? h('span', { class: 'dc', title: '誘餌：被窺探或揭露時顯示成國王' }, '🪆') : null,
-      job ? h('span', { class: 'jb' }, JOB[job].icon) : null,
       pid === UI.me && p.stands && p.stands.includes(slot) ? h('span', { class: 'sd', title: '替身' }, '🎎') : null,
       sk && own && s === 'king' ? h('span', { class: 'kb' }, '👑') : null);
   },
@@ -138,7 +139,7 @@ const Table = {
     const hot = UI.tmode && (UI.isTarget(p.id, undefined) || p.pieces.some((_, i) => UI.isTarget(p.id, i)));
     return h('div', { class: `seat-o ${v.turn === p.id && !v.over ? 'active' : ''} ${hot ? 'hot' : ''} ${UI.focus === p.id ? 'on' : ''} ${p.out ? 'out' : ''}`, 'data-pid': p.id, style: `left:${x - 70}px;top:${y - 55}px`, onclick: () => Table.clickSeat(p.id) },
       h('div', { class: 'nm-sq' }, p.out ? '👻 ' + p.name : p.name),
-      live.map(([, i], j) => { const a = -Math.PI / 2 + 2 * Math.PI * j / live.length, sk = p.skins && p.skins[i]; return h('i', { class: `dot ${sk ? 'skin' : ''}`, id: `cp-${p.id}-${i}`, style: `left:${61 + 58 * Math.cos(a)}px;top:${46 + 44 * Math.sin(a)}px` }, sk ? SKINS.find(s => s[0] === sk)[1] : null); }));
+      live.map(([, i], j) => { const a = -Math.PI / 2 + 2 * Math.PI * j / live.length, sk = p.skins && p.skins[i]; return h('i', { class: `dot ${sk ? 'skin' : ''} ${p.fresh && p.fresh.includes(i) ? 'fresh' : ''}`, id: `cp-${p.id}-${i}`, style: `left:${61 + 58 * Math.cos(a)}px;top:${46 + 44 * Math.sin(a)}px` }, sk ? SKINS.find(s => s[0] === sk)[1] : null); }));
   },
   clickSeat(pid) {
     if (UI.isTarget(pid, undefined)) return Table.pick({ target: pid }); // 選玩家的牌：點小卡就算選他
@@ -174,8 +175,17 @@ const Table = {
       h('div', { class: 'stat' }, h('span', {}, `💰 ${p.coins}`), h('span', {}, `⚔ 剩 ${UI.myTurn() ? p.attacksLeft : '-'} 次`)),
       h('div', { class: 'stat' }, h('span', {}, `擊殺 ${p.kills}`), h('span', { class: 'timer', id: 'timer' }, '')),
       sk ? h('button', { class: `skill-btn ${kingAlive ? '' : 'dead'} ${skUsable ? 'usable' : ''}`, onclick: () => Dlg.skill() }, `${ICON.skill(sk.id)} 國王技能：${sk.name}`) : null));
-    frag.append(h('div', { class: 'my-name' }, p.name, ...Table.allyTags(v, UI.me), ...Table.status(v, UI.me)));
-    frag.append(h('div', { class: 'my-pieces' }, p.pieces.map((_, i) => Table.piece(v, UI.me, i))));
+    const tags = [...Table.allyTags(v, UI.me), ...Table.status(v, UI.me)];
+    if (tags.length) frag.append(h('div', { class: 'my-tags' }, tags));
+    // 自己的棋子圍著商店排一圈（從正上方順時針）
+    const N = p.pieces.length;
+    frag.append(h('div', { class: 'my-pieces ring' }, p.pieces.map((_, i) => {
+      const a = -Math.PI / 2 + 2 * Math.PI * i / N, e = Table.piece(v, UI.me, i);
+      e.style.left = `${560 + 128 * Math.cos(a) - 23}px`; e.style.top = `${372 + 70 * Math.sin(a) - 23}px`;
+      return e;
+    })));
+    const rc = { type: 'recruit' }, rp = g.recruitPrice(UI.me);
+    frag.append(h('button', { class: `btn recruit-btn ${UI.free() && g.legal(UI.me, rc) ? '' : 'off'}`, onclick: () => (UI.free() && g.legal(UI.me, rc) ? UI.act(rc) : toast('🚫 ' + (UI.myTurn() ? g.whyNot(UI.me, rc) : '還沒輪到你'))) }, `➕ 招募 💰${rp}`));
     // 扇形手牌
     const n = p.hand.length, small = n > 12, hand = h('div', { class: `hand ${small ? 'small' : ''}` });
     const W = 700, cw = small ? 88 : 104; // 只排在左右兩格之間

@@ -1,6 +1,6 @@
-const vm = require('vm'), fs = require('fs'), path = require('path');
+const vm = require('vm'), fs = require('fs'), path = require('path'); let C;
 const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(ctx);
-vm.runInContext(['data','icons','state','rules','ai'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'),'utf8')).join('\n')+';this.G=Game;this.S=S;', ctx);
+vm.runInContext(['data','icons','state','rules','ai'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'),'utf8')).join('\n')+';this.G=Game;this.S=S;this.C=C;', ctx); C = ctx.C;
 const ok = (c, m) => console.log((c ? '✔ ' : '✘ ') + m);
 (async () => {
   const g = new ctx.G({ names: ['A','B','C','D'], humans: [], full: true, io: {} });
@@ -58,7 +58,7 @@ const ok = (c, m) => console.log((c ? '✔ ' : '✘ ') + m);
 async function d2() {
   const N = () => new ctx.G({ names: ['A','B','C','D'], humans: [], full: true, io: {} });
   let g = N(), st = g.st, P = i => st.players[i], give = (i, id) => { const c = ctx.S.newCard(id); P(i).hand.push(c); return c; };
-  const reset = () => { st.players.forEach(p => { p.hand = []; p.skill = null; p.now = {}; p.attacksLeft = 2; p.tank = null; p.curtain = false; p.toughShield = false; p.grave = []; p.pieces = Array.from({ length: 5 }, (_, i) => ({ king: i === 0 })); }); st.turn = 0; st.taunts = []; st.alliances = []; st.truces = []; };
+  const reset = () => { st.players.forEach(p => { p.hand = []; p.skill = null; p.now = {}; p.attacksLeft = 2; p.tank = null; p.curtain = false; p.toughShield = false; p.grave = []; p.pieces = Array.from({ length: 5 }, (_, i) => ({ king: i === 0 })); }); st.turn = 0; st.round = 2; st.taunts = []; st.alliances = []; st.truces = []; };
   reset();
   // 通緝與嘲諷：後打出的優先
   const w = give(0, 'wanted'); await g.act(0, { type: 'play', uid: w.uid, target: 2 });
@@ -94,7 +94,7 @@ async function d2() {
   give(1, 'resist'); const ds = give(0, 'disarm'); await g.act(0, { type: 'play', uid: ds.uid, target: 1 }); ok(!P(1).fx.disarm, '抵抗擋下繳械');
   // 國王技能
   reset(); P(0).skill = 'tank'; await g.act(0, { type: 'skill' });
-  await g.attack(1, 0, 3, 1); ok(ctx.S.alive(P(0)) === 5 && P(0).tank.shields === 3, '坦克：4 次護盾，攻擊改打國王並被擋下');
+  await g.attack(1, 0, 3, 1); ok(ctx.S.alive(P(0)) === 5 && P(0).tank.shields === 2, '坦克：3 次護盾，攻擊改打國王並被擋下');
   reset(); P(0).skill = 'berserk'; P(0).attacksLeft = 0; const red = give(0, 'rob');
   await g.act(0, { type: 'skill', uid: red.uid }); ok(P(0).attacksLeft === 1 && !P(0).hand.length, '戰鬥爽：棄紅牌換一次攻擊');
   reset(); P(0).skill = 'trick'; P(1).coins = 10; await g.act(0, { type: 'skill', as: 'rob', target: 1 }); ok(P(1).coins === 5 && !g.skillTargets(0).length, '狡詐：當成搶劫，每輪一次');
@@ -114,14 +114,26 @@ async function d2() {
   st.turn = 0; g.turnStartEffects(P(0)); ok(P(0).pieces[2] && P(0).pieces[2].job === 'warrior', '牧師：復活最近被打掉的棋子，保留職業');
   P(0).pieces[3].job = 'thief'; const fr = give(0, 'coin'); await g.act(0, { type: 'thief', uid: fr.uid }); await g.act(0, { type: 'play', uid: fr.uid });
   ok(P(0).hand.includes(fr) && !fr.free, '盜賊：免費的牌打出後回到手上');
-  // 職業上限、存續 5 輪
+  // 職業上限、升級價格、職業不會過期
   reset(); P(0).coins = 50; await g.act(0, { type: 'upgrade', slot: 1, job: 'warrior' }); await g.act(0, { type: 'upgrade', slot: 2, job: 'warrior' });
   ok(!g.legal(0, { type: 'upgrade', slot: 3, job: 'warrior' }) && g.whyNot(0, { type: 'upgrade', slot: 3, job: 'warrior' }).includes('最多 2'), '同職業最多 2 顆');
-  for (let i = 0; i < 4; i++) g.turnStartEffects(P(0));
-  ok(P(0).pieces[1].job === 'warrior', '職業第 4 輪還在');
-  g.turnStartEffects(P(0)); ok(!P(0).pieces[1].job && !P(0).pieces[2].job, '職業滿 5 輪退回成護衛');
-  P(0).pieces[3].job = 'priest'; P(0).pieces[3].jobLeft = 5; P(0).pieces[4] = null; P(0).pieces[2] = null; P(0).grave = [{ slot: 4, job: 'warrior', jobLeft: 0 }];
-  g.turnStartEffects(P(0)); ok(P(0).pieces[4] && !P(0).pieces[4].job, '退回的職業不能被牧師拉回來');
+  for (let i = 0; i < 8; i++) g.turnStartEffects(P(0));
+  ok(P(0).pieces[1].job === 'warrior', '職業不會過期');
+  P(0).pieces[1] = null; P(0).pieces[2] = null; ok(g.upgradePrice(0) === 5, '升級價格＝5＋場上職業數（死光回到 5）');
+  // 招募按鈕：價格＝手下數 +1；新棋子保護一輪
+  reset(); P(0).coins = 20; ok(g.recruitPrice(0) === 5 && g.price(0, 'recruit') === null, '招募價格＝手下數 +1（開局 5），商店不賣招募卡');
+  P(0).pieces = [{ king: true }, null, null, null, null]; ok(g.recruitPrice(0) === 1, '手下 0 顆時招募 1 金幣');
+  await g.act(0, { type: 'recruit' }); await g.act(0, { type: 'recruit' }); ok(P(0).coins === 17 && ctx.S.alive(P(0)) === 3, '招募 1、2 金幣');
+  st.turn = 1; P(1).attacksLeft = 2; ok(!g.legal(1, { type: 'attack', target: 0, slot: 1 }), '新棋子：到主人下回合前不能被攻擊');
+  await g.attack(1, 0, 1, 1); ok(P(0).pieces[1], '新棋子被散射、反擊打到也擋下');
+  g.turnStartEffects(P(0)); st.turn = 1; ok(g.legal(1, { type: 'attack', target: 0, slot: 1 }), '主人的回合開始後保護消失');
+  const cvf = give(1, 'convert'); P(2).pieces[3].fresh = true; ok(!g.cardTargets(1, cvf.uid).some(t => t.target === 2 && t.slot === 3), '新棋子不能被策反');
+  // 第一輪禁止攻擊
+  const g4 = N(); g4.st.players.forEach(p => { p.ai = 'fool'; }); g4.st.turn = 0; g4.st.round = 1; const p0 = g4.st.players[0]; p0.attacksLeft = 0;
+  ok(!g4.legal(0, { type: 'attack', target: 1, slot: 0 }) && g4.whyNot(0, { type: 'attack', target: 1, slot: 0 }).includes('第一輪'), '第一輪禁止攻擊');
+  // 輪數上限
+  const g5 = N(); g5.st.players.forEach(p => { p.ai = 'fool'; }); g5.st.round = C.MAX_ROUNDS; g5.st.turn = 3; g5.st.players.forEach(p => { p.hand = []; });
+  try { g5.timeEnd(); } catch (e) {} ok(g5.st.over && g5.st.result.timeUp && g5.st.result.winners.length >= 1, '輪數上限：直接結束比分數');
   // 攻擊被阻擋：公開訊息不說是什麼擋的
   reset(); const logs = []; g.io.emit = e => logs.push(e); give(1, 'shield');
   await g.attack(0, 1, 2, 0); const pub = logs.filter(e => !e.to).map(e => e.text);
@@ -141,6 +153,7 @@ async function surv() {
   ok(P(0).out && P(0).place === 4 && !st.over, '生存模式：第一人淘汰不結束，變成幽靈');
   ok(!g.targets(1, 'other').some(t => t.target === 0), '幽靈不能被指定');
   ok(g.ghostAct(0, { type: 'prank', target: 1, slot: 0, skin: 'pig' }) && P(1).pieces[0].skin === 'pig' && !g.ghostAct(0, { type: 'prank', target: 1, slot: 0, skin: 'cat' }), '幽靈調皮：每輪一次');
+  st.turn = 1; P(1).coins = 10; ok(!g.legal(1, { type: 'ally', target: 0 }) && g.whyNot(1, { type: 'ally', target: 0 }).includes('幽靈'), '不能邀請幽靈結盟');
   await g.attack(2, 1, 0, 2);
   ok(st.final && !st.alliances.length && !g.legal(2, { type: 'ally', target: 3 }), '只剩兩人：解除盟約、不能結盟');
   st.turn = 2; try { await g.attack(2, 3, 0, 2); } catch (e) {}

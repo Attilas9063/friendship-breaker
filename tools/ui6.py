@@ -26,7 +26,7 @@ with sync_playwright() as p:
       g.st.players.forEach(p=>{ if(p.id!==UI.me){ p.hand=[S.newCard('swap')]; p.skill=null; p.pieces=[0,1,2,3,4].map(i=>({king:i===0})); } }); UI.refresh();})()""")
     opp=E('(UI.me+1)%4')
     # 升級：點自己的護衛
-    pg.click(f'#pc-{E("UI.me")}-1'); time.sleep(0.2)
+    E('UI.g.st.round=2; UI.g.P(UI.me).attacksLeft=2; UI.refresh()'); pg.click(f'#pc-{E("UI.me")}-1'); time.sleep(0.2)
     log('own menu', [t[:12] for t in pg.locator('.opt-list .btn').all_inner_texts()])
     pg.locator('.opt-list .btn', has_text='升級成盜賊').click(); free()
     pg.click(f'#pc-{E("UI.me")}-2'); pg.locator('.opt-list .btn', has_text='升級成盾兵').click(); free()
@@ -40,7 +40,7 @@ with sync_playwright() as p:
     log('stand', E('UI.v.players[UI.me].stands'))
     E("void Dlg.useCard(UI.g.P(UI.me).hand.find(c=>c.id==='curtain'))"); free(); log('curtain', E('UI.v.players[UI.me].curtain'))
     # 通緝：點小卡選人
-    E("void Dlg.useCard(UI.g.P(UI.me).hand.find(c=>c.id==='wanted'))"); time.sleep(0.2); pg.click('.seat-o.hot >> nth=0'); free()
+    E("void Dlg.useCard(UI.g.P(UI.me).hand.find(c=>c.id==='wanted'))"); time.sleep(0.2); pg.click(f'.seat-o.hot[data-pid="{opp}"]'); free()
     log('wanted', E('UI.g.st.taunts'), 'tag', pg.locator('.st-tag').count())
     # 策反、決鬥：從放大面板點棋子
     E(f"UI.focus={opp}; UI.refresh()"); time.sleep(0.3)

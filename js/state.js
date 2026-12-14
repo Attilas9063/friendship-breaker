@@ -76,7 +76,7 @@ const S = {
           curtain: !!p.curtain, tank: p.tank ? { slot: S.kingSlot(p), shields: p.tank.shields } : null, // 黑幕、坦克公開
           jobs: own ? p.pieces.map(x => (x && x.job) || null) : null, stands: p.id === pid ? p.pieces.map((x, i) => (x && x.stand ? i : -1)).filter(i => i >= 0) : null,
           upgrades: p.id === pid ? p.upgrades : null, out: !!p.out, place: p.place || null, ghost: p.id === pid ? { ...p.ghost } : null,
-          skins: p.pieces.map(x => (x && x.skin) || null), jobLeft: own ? p.pieces.map(x => (x && x.job ? x.jobLeft ?? C.JOB_ROUNDS : null)) : null,
+          skins: p.pieces.map(x => (x && x.skin) || null), fresh: p.pieces.map((x, i) => (x && x.fresh ? i : -1)).filter(i => i >= 0), // 新棋子保護公開
           pieces: p.pieces.map(x => (!x ? 'empty' : own ? (x.king ? 'king' : 'guard') : 'piece')),
           hand: p.id === pid ? p.hand.map(c => ({ ...c })) : null,
           coins: p.id === pid ? p.coins : null,

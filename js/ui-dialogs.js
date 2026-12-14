@@ -64,8 +64,8 @@ const Dlg = {
     }
     const who = `${d.name}：點選一位對手`;
     const label = { anySlot: `${d.name}：點選一顆對手的棋子`, handPlayer: who, player: who, other: who, bounty: who, shufflePlayer: who,
-      allied: `${d.name}：點選有盟約的其中一人`, ownGuard: `${d.name}：點選你的一顆護衛`, decoyGuard: `${d.name}：點選你的一顆護衛當誘餌`,
-      standGuard: `${d.name}：點選你的一顆護衛當替身`, duelSlot: `${d.name}：點選一顆對手的棋子（你同號位也要有棋子）`, convertSlot: `${d.name}：點選一顆對手的棋子` }[d.target];
+      allied: `${d.name}：點選有盟約的其中一人`, ownGuard: `${d.name}：點選你的一顆小兵`, decoyGuard: `${d.name}：點選你的一顆小兵當誘餌`,
+      standGuard: `${d.name}：點選你的一顆小兵當替身`, duelSlot: `${d.name}：點選一顆對手的棋子（你同號位也要有棋子）`, convertSlot: `${d.name}：點選一顆對手的棋子` }[d.target];
     UI.startTarget(label, list, async t => {
       if (d.id === 'bounty') { const n = await Dlg.amount(g.P(UI.me).coins); if (n) play({ ...t, amount: n }); return; }
       if (d.id === 'duel') { const b = await Dlg.pickCard('🤺 決鬥：選一張要押的手牌（比買價）', excl); if (b != null) play({ ...t, bet: b }); return; }
@@ -151,13 +151,14 @@ const Dlg = {
     if (!me.pieces[slot].king && !me.pieces[slot].job) JOBS.forEach(j => { const x = { type: 'upgrade', slot, job: j.id }; opts.push({ label: `${j.icon} 升級成${j.name}（${g.upgradePrice(UI.me)} 金幣）：${j.desc}`, value: x, disabled: !g.legal(UI.me, x) }); });
     const dc = me.hand.find(c => c.id === 'decoy');
     if (dc && !me.pieces[slot].king) { const x = { type: 'play', uid: dc.uid, slot }; opts.push({ label: me.pieces[slot].decoy ? '🪆 這顆已經是誘餌' : '🪆 誘餌：被窺探或揭露時顯示成國王（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
-    if (!S.hasKing(me)) { const x = { type: 'revive', slot }; opts.push({ label: `👑 國王復活：讓這顆護衛成為國王（${C.REVIVE_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
-    if (!opts.length) { toast(me.pieces[slot].king ? '這是你的國王' : me.pieces[slot].job ? `這是你的${JOB[me.pieces[slot].job].name}` : '這是你的護衛'); return; }
+    if (!S.hasKing(me)) { const x = { type: 'revive', slot }; opts.push({ label: `👑 國王復活：讓這顆小兵成為國王（${C.REVIVE_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
+    if (!opts.length) { toast(me.pieces[slot].king ? '這是你的國王' : me.pieces[slot].job ? `這是你的${JOB[me.pieces[slot].job].name}` : '這是你的小兵'); return; }
     opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
-    Dlg.choose(`你的 ${slot + 1} 號位（${me.pieces[slot].king ? '國王' : me.pieces[slot].job ? JOB[me.pieces[slot].job].name : '護衛'}）`, opts).then(x => x && UI.act(x));
+    Dlg.choose(`你的 ${slot + 1} 號位（${me.pieces[slot].king ? '國王' : me.pieces[slot].job ? JOB[me.pieces[slot].job].name : '小兵'}）`, opts).then(x => x && UI.act(x));
   },
   playerMenu(pid) {
     const g = UI.g, me = g.P(UI.me), opts = [];
+    if (g.P(pid).out) { toast('👻 他已經是幽靈了'); return; }
     if (!UI.free()) { toast('還沒輪到你'); return; }
     if (S.allied(g.st, UI.me, pid)) { const x = { type: 'break', target: pid }; opts.push({ label: `💔 絕交（${C.BREAK_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
     else { const x = { type: 'ally', target: pid }, busy = S.allyOf(g.st, UI.me).length ? '（你已有盟友，要先絕交）' : S.allyOf(g.st, pid).length ? '（對方已有盟友）' : ''; opts.push({ label: `🤝 邀請結盟（對方同意後扣 ${C.ALLY_COST} 金幣）${busy}`, value: x, disabled: !g.legal(UI.me, x) }); }
@@ -248,7 +249,7 @@ const Dlg = {
   // ---------- 回應詢問（規則問真人） ----------
   async ask(req) {
     const g = UI.g, me = g.P(UI.me), K = { keep: true, cancel: '不使用' };
-    const kq = s => (me.pieces[s] ? (me.pieces[s].king ? '國王' : '護衛') : '');
+    const kq = s => (me.pieces[s] ? (me.pieces[s].king ? '國王' : '小兵') : '');
     const lab = c => (c.virtual ? `🐢 謹慎：當成「${CARD[c.id].name}」` : `${ICON.card(c.id)} ${CARD[c.id].name}`) + `：${CARD[c.id].desc}`;
     switch (req.kind) {
       case 'defend': {
@@ -290,7 +291,7 @@ const Dlg = {
             { title: `🔨 ${g.name(req.by)} 對你使用破壞`, x: false, keep: true });
         });
       }
-      case 'puppet': return Dlg.choose('🎎 魁儡發動：選一顆護衛成為新國王', req.slots.map(s => ({ label: `${s + 1} 號位`, value: s })), { keep: true, cancel: false });
+      case 'puppet': return Dlg.choose('🎎 魁儡發動：選一顆小兵成為新國王', req.slots.map(s => ({ label: `${s + 1} 號位`, value: s })), { keep: true, cancel: false });
     }
     return null;
   },

@@ -52,9 +52,9 @@ const AI = {
     return v.players.every(p => p.id === pid || AI.est(v, p.id) < mine);
   },
   safeKill(g, pid, v, tid, extra = 1) { return g.st.mode === 'surv' || AI.lv(g, pid) < 4 || v.players[tid].alive > 1 || AI.wouldWin(v, pid, extra); },
-  leader(v) {
-    const s = v.players.map(p => AI.est(v, p.id)), top = Math.max(...s);
-    const ids = v.players.filter(p => s[p.id] === top).map(p => p.id);
+  leader(v) { // 幽靈不算
+    const s = v.players.map(p => (p.out ? -1 : AI.est(v, p.id))), top = Math.max(...s);
+    const ids = v.players.filter(p => !p.out && s[p.id] === top).map(p => p.id);
     return ids.length === 1 ? ids[0] : null;
   },
 
@@ -88,10 +88,8 @@ const AI = {
       const want = [];
       if (cnt('shield') < (L >= 3 ? 2 : 1)) want.push('shield');
       if (L >= 2 && !has('peek') && me.coins >= 9) want.push('peek');
-      if (L >= 2 && me.alive <= 2 && !has('recruit')) want.push('recruit');
       if (L >= 3 && !has('double') && !me.stands.length && me.coins >= 12) want.push('double');
       if (L >= 3 && v.full && !has('resist') && me.coins >= 10) want.push('resist');
-      if (L >= 4 && me.alive < C.MAX_PIECES && !has('recruit')) want.push('recruit'); // 超扯：招募一顆＝存活 +1 分
       if (L >= 4 && me.coins >= 14 && !has('peek')) want.push('peek'); // 有錢就買進攻牌
       if (L >= 4 && me.coins >= 14 && me.attacksLeft > 0 && !has('scatter')) want.push('scatter');
       if (L >= 4 && me.coins >= 14 && !has('steal')) want.push('steal');
@@ -116,8 +114,9 @@ const AI = {
       const c = hand.filter(c => !c.free && c.id !== 'coin' && g.cardTargets(pid, c.uid).length).sort((a, b) => (AI.val[b.id] || 0) - (AI.val[a.id] || 0))[0];
       if (c && (x = tryA({ type: 'thief', uid: c.uid }))) return x;
     }
-    // 招募
+    // 招募：牌庫抽到的招募卡免費；招募按鈕價格＝手下數 +1
     if (L >= 1 && (x = playable('recruit')) && x.t.length) return { type: 'play', uid: x.c.uid };
+    if (L >= 2 && (me.alive <= 2 || (L >= 4 && g.recruitPrice(pid) <= Math.max(3, me.coins - 6))) && (x = tryA({ type: 'recruit' }))) return x;
     // 替身：國王活著、還沒指定替身
     if (L >= 1 && me.pieces.includes('king') && !me.stands.length && (x = playable('double')) && x.t.length) return { type: 'play', uid: x.c.uid, slot: S.pick(x.t).slot };
     // 國王曝光就換位、拉黑幕
@@ -188,7 +187,7 @@ const AI = {
     if (most && most.handCount >= 4 && (x = card('virus', { target: most.id }))) return x;
     if (L >= 2 && tgt !== null && !m.spy[tgt] && (x = card('intel', { target: tgt }))) return x;
     if (L >= 2 && foe !== null && foe !== pid && !v.taunts.some(t => t.target === foe) && (x = card('wanted', { target: foe }))) return x;
-    // 策反：挑一顆不知道是國王的棋子（知道是護衛最好）
+    // 策反：挑一顆不知道是國王的棋子（知道是小兵最好）
     if (tgt !== null && v.players[tgt].alive >= 2) {
       const info = AI.intel(g, pid, tgt), pcs = v.players[tgt].pieces.map((s, i) => (s !== 'empty' && info[i] !== 'king' ? i : -1)).filter(i => i >= 0);
       const slot = pcs.find(i => info[i] === 'guard') ?? (pcs.length ? S.pick(pcs) : null);
@@ -300,7 +299,7 @@ const AI = {
     }
     // 主動邀請：落後時找另一位落後的人一起打第一名
     if (L >= 2 && !allies.length && ld !== null && ld !== pid && me.coins >= C.ALLY_COST + 2) {
-      const c = v.players.filter(p => p.id !== pid && p.id !== ld && !g.ai[pid].grudge[p.id]).sort((a, b) => AI.est(v, a.id) - AI.est(v, b.id))[0];
+      const c = v.players.filter(p => p.id !== pid && p.id !== ld && !p.out && !g.ai[pid].grudge[p.id]).sort((a, b) => AI.est(v, a.id) - AI.est(v, b.id))[0];
       if (c && g.legal(pid, { type: 'ally', target: c.id })) return { type: 'ally', target: c.id };
     }
     return null;
@@ -343,7 +342,7 @@ const AI = {
           const c = by('disguise');
           return c ? c.uid : null;
         }
-        if (L >= 3 && by('disguise') && !by('disguise').virtual && AI.rnd(0.4)) return by('disguise').uid; // 讓護衛看起來像國王
+        if (L >= 3 && by('disguise') && !by('disguise').virtual && AI.rnd(0.4)) return by('disguise').uid; // 讓小兵看起來像國王
         return null;
       }
       case 'allyInvite': {
