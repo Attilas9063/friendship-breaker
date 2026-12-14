@@ -4,7 +4,7 @@ const Lobby = {
   room: null,   // 房主：{ code, settings, started, members: [{ name, token, conn, online, host }] }
   conn: null,   // 加入者：連到房主的連線
   info: null,   // 加入者：房主傳來的房間資料
-  MAX: 4,
+  MAX: 8,
 
   token() {
     let t = sessionStorage.getItem('fb-token'); // 每個分頁各自一個；重新整理還在，用來重連
@@ -39,7 +39,7 @@ const Lobby = {
     try {
       const code = await Net.host(Lobby.onConn);
       Lobby.role = 'host';
-      Lobby.room = { code, started: false, settings: { level: App.cfg.level, speed: App.cfg.speed, skills: true, full: !!App.cfg.full, turnTime: App.cfg.turnTime ?? 90 }, members: [{ name, token: Lobby.token(), conn: null, online: true, host: true }] };
+      Lobby.room = { code, started: false, settings: { level: App.cfg.level, speed: App.cfg.speed, skills: true, full: !!App.cfg.full, turnTime: App.cfg.turnTime ?? C.TURN_TIME, size: App.cfg.size || 4, mode: App.cfg.mode || 'elim' }, members: [{ name, token: Lobby.token(), conn: null, online: true, host: true }] };
       Lobby.render();
     } catch (e) { Lobby.fail(e); }
   },
@@ -53,7 +53,7 @@ const Lobby = {
       const old = R.members.find(x => x.token === m.token);
       if (old) { old.conn = c; old.online = true; c.send({ t: 'welcome' }); Lobby.sync(); if (R.started) Online.rejoin(old); return; } // 同一個分頁重新連上
       if (R.started) return c.send({ t: 'reject', why: '遊戲已經開始了，等下一局再加入' });
-      if (R.members.length >= Lobby.MAX) return c.send({ t: 'reject', why: '房間已滿（4 人）' });
+      if (R.members.length >= R.settings.size) return c.send({ t: 'reject', why: `房間已滿（${R.settings.size} 人）` });
       let name = String(m.name || '玩家').slice(0, 8), k = 2;
       while (R.members.some(x => x.name === name)) name = `${String(m.name).slice(0, 7)}${k++}`;
       R.members.push({ name, token: m.token, conn: c, online: true });
@@ -83,7 +83,7 @@ const Lobby = {
     R.members.forEach(m => m.conn && m.conn.send({ t: 'room', room: Lobby.pub(m) }));
     if (!R.started) Lobby.render();
   },
-  set(k, v) { Lobby.room.settings[k] = v; if (k !== 'skills') { App.cfg[k] = v; App.save(); } Lobby.sync(); },
+  set(k, v) { if (k === 'size' && v < Lobby.room.members.length) return toast('目前的真人玩家比這個人數多'); Lobby.room.settings[k] = v; if (k !== 'skills') { App.cfg[k] = v; App.save(); } Lobby.sync(); },
 
   // ---------- 加入者 ----------
   async join(code) {
@@ -122,7 +122,7 @@ const Lobby = {
     const host = Lobby.role === 'host', R = host ? Lobby.pub(Lobby.room.members[0]) : Lobby.info;
     if (!R) return;
     const S = R.settings, link = Lobby.link(R.code);
-    const seats = [0, 1, 2, 3].map(i => {
+    const seats = [...Array(S.size || 4).keys()].map(i => {
       const m = R.members[i];
       return h('div', { class: `seat-box ${m ? '' : 'empty'}` }, m ? [h('b', {}, m.name), m.host ? h('span', { class: 'tag' }, '房主') : null, m.you ? h('span', { class: 'tag you' }, '你') : null] : '空位：由 AI 補上');
     });
@@ -136,6 +136,8 @@ const Lobby = {
       h('div', { class: 'invite' }, h('input', { class: 'txt-in', readonly: true, value: link, onclick: e => e.target.select() }), h('button', { class: 'btn', onclick: copy }, '複製邀請連結')),
       h('div', { class: 'seats' }, seats),
       h('div', { class: 'room-set' },
+        h('div', { class: 'set-row' }, h('label', {}, '人數'), seg('size', [4, 5, 6, 7, 8].map(n => [n, n + ' 人'])), h('span', { class: 'hint' }, '空位由 AI 補')),
+        h('div', { class: 'set-row' }, h('label', {}, '模式'), seg('mode', [['elim', '淘汰模式'], ['surv', '生存模式']]), h('span', { class: 'hint' }, '生存：最後活下來的人獲勝')),
         h('div', { class: 'set-row' }, h('label', {}, 'AI 難度'), seg('level', AI_LEVELS.map(l => [l.id, l.name]))),
         h('div', { class: 'set-row' }, h('label', {}, '顯示速度'), seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), h('span', { class: 'hint' }, '1 最慢、5 最快')),
         h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),

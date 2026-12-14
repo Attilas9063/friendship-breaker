@@ -16,13 +16,17 @@ const Screens = {
         h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'))));
   },
   async pickLevel() {
-    const lv = await Dlg.choose('選擇 AI 難度（3 個 AI 都用這個難度）', AI_LEVELS.map(l => ({ label: (l.id === App.cfg.level ? '▶ ' : '') + l.name + '：' + { fool: '只會攻擊和防禦', dumb: '簡單策略，會接受結盟', normal: '一般策略，會主動結盟、隨機背叛', smart: '策略靈活，會欺騙，評估局勢才背叛', crazy: '最佳化操作：會推理國王位置，只在自己領先時收尾' }[l.id], value: l.id })));
+    const lv = await Dlg.choose('選擇 AI 難度（所有 AI 都用這個難度）', AI_LEVELS.map(l => ({ label: (l.id === App.cfg.level ? '▶ ' : '') + l.name + '：' + { fool: '只會攻擊和防禦', dumb: '簡單策略，會接受結盟', normal: '一般策略，會主動結盟、隨機背叛', smart: '策略靈活，會欺騙，評估局勢才背叛', crazy: '最佳化操作：會推理國王位置，只在自己領先時收尾' }[l.id], value: l.id })));
     if (!lv) return;
+    const na = await Dlg.choose('選擇對手人數', [3, 4, 5, 6, 7].map(n => ({ label: (App.cfg.nAi === n ? '▶ ' : '') + `${n} 個 AI（${n + 1} 人局）`, value: String(n) })));
+    if (!na) return;
     const full = await Dlg.choose('選擇牌組', [{ label: (App.cfg.full ? '' : '▶ ') + '基本牌組：15 種牌', value: 'basic' }, { label: (App.cfg.full ? '▶ ' : '') + '完整牌組：基本＋擴充，共 32 種牌', value: 'full' }]);
     if (!full) return;
+    const md = await Dlg.choose('選擇模式', MODES.map(([v, t]) => ({ label: ((App.cfg.mode || 'elim') === v ? '▶ ' : '') + t, value: v })));
+    if (!md) return;
     const tt = await Dlg.choose('每回合思考時間', TURN_TIMES.map(([v, t]) => ({ label: (App.cfg.turnTime === v ? '▶ ' : '') + t, value: String(v) })));
     if (tt === null) return;
-    App.cfg.level = lv; App.cfg.full = full === 'full'; App.cfg.turnTime = +tt; App.save(); App.start(lv);
+    App.cfg.level = lv; App.cfg.nAi = +na; App.cfg.mode = md; App.cfg.full = full === 'full'; App.cfg.turnTime = +tt; App.save(); App.start(lv);
   },
   // 開局選國王位置（單機不限時）
   pickKing() {
@@ -58,7 +62,9 @@ const Screens = {
     const show = k => {
       [...tabs.children].forEach((b, i) => b.classList.toggle('on', i === k));
       grid.innerHTML = '';
-      if (k === 3) { grid.append(h('div', { class: 'skill-list' }, SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '' : '（被動）', h('br'), s.desc)))); return; }
+      if (k === 3) { grid.append(h('div', { class: 'skill-list' }, SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '' : '（被動）', h('br'), s.desc))),
+        h('h3', { style: 'margin:12px 0 6px' }, '升級棋子（花錢把護衛升級成職業，價格 5、6、7…；不公開）'),
+        h('div', { class: 'skill-list' }, JOBS.map(j => h('div', {}, h('b', {}, `${j.icon} ${j.name}`), h('br'), j.desc)))); return; }
       const list = CARDS.filter(c => (k === 0 ? true : k === 1 ? c.basic : !c.basic));
       grid.append(h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: c.basic ? '基本牌組' : '擴充牌組（完整牌組才會出現）', xText: '關閉' }) }))));
     };
@@ -86,6 +92,7 @@ const Screens = {
 
   result(r) {
     UI.refresh();
+    if (r.mode === 'surv') return Screens.survResult(r);
     const rows = r.scores.slice().sort((a, b) => b.score - a.score);
     const win = r.winners.map(id => UI.g.name(id)).join('、');
     const title = r.draw ? `🤝 平局：${win}` : r.winners.includes(UI.me) ? '🏆 你贏了！' : `🏁 ${win} 獲勝`;
@@ -95,6 +102,19 @@ const Screens = {
         h('tr', {}, ['玩家', '擊殺', '存活棋子', '國王', '總分'].map(t => h('th', {}, t))),
         rows.map(s => h('tr', {}, [s.name + (s.out ? '（淘汰）' : ''), s.kills, s.alive, s.king ? '👑 存活 +1' : '倒下', s.score].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
       h('div', { class: 'hint' }, '得分＝擊殺數＋存活棋子數＋國王存活 1 分；同分時有國王的人獲勝'),
+      h('div', { class: 'row' },
+        Online.on ? h('button', { class: 'btn primary', onclick: () => { d.close(); Online.again(); } }, '回到房間') : h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
+        h('button', { class: 'btn', onclick: () => d.close() }, '看桌面'),
+        h('button', { class: 'btn', onclick: () => { d.close(); Screens.menu(); } }, '回主選單'))), { title, x: false, keep: true });
+  },
+  survResult(r) { // 生存模式：名次
+    const rows = r.scores.slice().sort((a, b) => a.place - b.place), win = r.winners.map(id => UI.g.name(id)).join('、');
+    const title = r.draw ? `🤝 平局：${win}` : r.winners.includes(UI.me) ? '🏆 你活到最後！' : `🏁 ${win} 活到最後`;
+    let d;
+    d = Dlg.open(h('div', {},
+      h('table', { class: 'table-info result' }, h('tr', {}, ['名次', '玩家', '擊殺'].map(t => h('th', {}, t))),
+        rows.map(s => h('tr', {}, [`第 ${s.place} 名`, s.name + (s.out ? ' 👻' : ''), s.kills].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
+      h('div', { class: 'hint' }, '生存模式：最後活下來的人獲勝；同時被淘汰的人名次相同'),
       h('div', { class: 'row' },
         Online.on ? h('button', { class: 'btn primary', onclick: () => { d.close(); Online.again(); } }, '回到房間') : h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
         h('button', { class: 'btn', onclick: () => d.close() }, '看桌面'),

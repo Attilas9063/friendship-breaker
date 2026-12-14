@@ -60,9 +60,20 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 /* 桌面 */
 .opp { position: absolute; background: var(--panel); border-radius: 12px; padding: 8px 10px; border: 2px solid transparent; }
 .opp.active, .me-bar.active { border-color: var(--gold); box-shadow: 0 0 16px var(--gold); }
-.opp.n { left: 360px; top: 8px; width: 400px; }
-.opp.w { left: 8px; top: 140px; width: 230px; }
-.opp.e { right: 8px; top: 140px; width: 230px; }
+.opp.focus { left: 50%; top: 112px; transform: translateX(-50%); width: 460px; z-index: 6; box-shadow: 0 6px 24px rgba(0,0,0,.6); }
+.opp.focus .pieces { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.opp.focus .pc { width: 46px; height: 46px; font-size: 24px; }
+.opp.focus .x { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; border-radius: 8px; background: #555; color: #fff; font-size: 16px; }
+.opp.focus .nm { padding-right: 36px; }
+.center { z-index: 7; }
+/* D1 弧形座位：對手小卡 */
+.seat-o { position: absolute; width: 140px; height: 110px; border-radius: 50%; background: rgba(20, 30, 40, .45); border: 2px solid rgba(255,255,255,.15); cursor: pointer; z-index: 4; }
+.seat-o.active { border-color: var(--gold); box-shadow: 0 0 16px var(--gold); }
+.seat-o.on { background: rgba(60, 70, 100, .7); }
+.seat-o.hot { outline: 3px dashed var(--gold); outline-offset: 2px; }
+.seat-o .nm-sq { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 78px; padding: 4px 6px; background: var(--panel); border: 2px solid #aab; border-radius: 4px; font-weight: bold; font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat-o .dot { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #c9c3b4; border: 2px solid #8a8473; box-sizing: border-box; }
+.seat-o .dot.flash { animation: shake .5s; background: #ff6b5b; }
 .opp.target-p { cursor: pointer; outline: 3px dashed var(--gold); }
 .opp .nm { display: flex; align-items: center; gap: 6px; font-weight: bold; cursor: pointer; min-height: 30px; }
 .opp .nm .seat { background: #555; border-radius: 4px; padding: 0 5px; font-size: .8em; }
@@ -128,7 +139,7 @@ input[type=range] { width: 220px; height: 30px; }
 .result td.win { color: var(--gold); font-weight: bold; }
 @media (pointer: coarse) {
   .btn { min-height: 60px; } .pc { width: 46px; height: 46px; } .my-pieces .pc { width: 54px; height: 54px; }
-  .opp.w, .opp.e { width: 250px; } .top-btns .btn { min-width: 64px; min-height: 60px; }
+  .top-btns .btn { min-width: 64px; min-height: 60px; }
 }
 .king-pick .pc { width: 64px; height: 64px; font-size: 30px; }
 .king-pick .pc:hover { background: var(--gold); }
@@ -138,7 +149,8 @@ input[type=range] { width: 220px; height: 30px; }
 .room h2 { font-size: 40px; color: var(--gold); letter-spacing: 4px; }
 .room .invite { display: flex; gap: 8px; align-items: center; }
 .room .invite .txt-in { width: 520px; font-size: .9em; }
-.seats { display: grid; grid-template-columns: repeat(4, 190px); gap: 10px; }
+.seats { display: grid; grid-template-columns: repeat(4, 190px); gap: 8px; }
+.seats .seat-box { min-height: 44px; padding: 6px; }
 .seat-box { background: #313849; border-radius: 12px; padding: 14px 8px; text-align: center; min-height: 70px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .seat-box.empty { color: #889; border: 2px dashed #556; background: none; }
 .seat-box .tag { font-size: .75em; background: #6a4fb3; border-radius: 6px; padding: 1px 8px; }
@@ -161,3 +173,16 @@ input[type=range] { width: 220px; height: 30px; }
 #layer { z-index: 100; } /* 視窗永遠在暫停畫面之上 */
 
 .card .no { position: absolute; top: 2px; left: 4px; font-size: .55em; font-weight: 700; opacity: .75; letter-spacing: .02em; pointer-events: none; }
+.menu.room { gap: 6px; } .menu.room h2 { margin: 0; } .room-set .set-row { margin: 3px 0; }
+/* D2：職業、替身、免費標記 */
+.pc .jb { position: absolute; bottom: -6px; right: -6px; font-size: 13px; background: #2b3242; border-radius: 50%; width: 19px; height: 19px; display: flex; align-items: center; justify-content: center; }
+.pc .sd { position: absolute; top: -8px; left: -8px; font-size: 13px; background: #ffe7a8; border-radius: 50%; width: 19px; height: 19px; display: flex; align-items: center; justify-content: center; }
+.card .free { position: absolute; left: 3px; bottom: 2px; font-size: 11px; background: #2e9e5b; color: #fff; border-radius: 5px; padding: 0 4px; font-weight: bold; }
+/* D3：幽靈、變身、怨念、丟東西 */
+.seat-o.out { opacity: .55; border-style: dashed; }
+.seat-o .dot.skin { background: none; border: none; font-size: 15px; line-height: 18px; text-align: center; }
+.pc .kb { position: absolute; top: -9px; right: -7px; font-size: 13px; }
+.ghost-bar .btn { min-height: 40px; font-size: .9em; }
+.card.blank { background: #f4f1ea; border-color: #ccc; }
+.throw { position: absolute; left: 560px; top: 300px; font-size: 54px; z-index: 50; pointer-events: none; animation: throw 1.2s ease-out forwards; }
+@keyframes throw { 0% { transform: translate(-50%, -50%) scale(.6); } 70% { left: var(--x); top: var(--y); transform: translate(-50%, -50%) scale(1.3) rotate(540deg); opacity: 1; } 100% { left: var(--x); top: var(--y); transform: translate(-50%, -50%) scale(1.6); opacity: 0; } }

@@ -35,20 +35,27 @@ const Dlg = {
 
   // ---------- 卡牌 ----------
   cardView(c) {
-    const g = UI.g, can = UI.free() && g.cardTargets(UI.me, c.uid).length > 0, d = CARD[c.id], sp = g.sellPrice(c);
+    const g = UI.g, can = UI.free() && g.cardTargets(UI.me, c.uid).length > 0, d = CARD[c.id], sp = g.sellPrice(c, UI.me);
+    const th = { type: 'thief', uid: c.uid }, thief = S.jobs(g.P(UI.me), 'thief') > 0 && !c.free;
     const why = !UI.myTurn() ? '還沒輪到你' : d.target === 'respond' ? '藍色牌：別人對你行動時才能使用' : '目前沒有合法目標';
     const dd = Dlg.open(h('div', {},
-      h('div', { class: 'row' }, Cards.el(c.id, { big: true, shop: c.shop }), Cards.el(c.id, { big: true, back: true, shop: c.shop })),
+      h('div', { class: 'row' }, Cards.el(c.id, { uid: c.uid, big: true, shop: c.shop, free: c.free }), Cards.el(c.id, { uid: c.uid, big: true, back: true, shop: c.shop, free: c.free })),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', disabled: !can, onclick: () => { dd.close(); Dlg.useCard(c); } }, '使用'),
         sp !== null ? h('button', { class: 'btn', disabled: !UI.free(), onclick: () => { dd.close(); UI.act({ type: 'sell', uid: c.uid }); } }, `出售 +💰${sp}`) : null,
+        thief ? h('button', { class: 'btn', disabled: !(UI.free() && g.legal(UI.me, th)), onclick: () => { dd.close(); UI.act(th); } }, '🗝 盜賊：標成免費') : null,
         h('button', { class: 'btn', onclick: () => dd.close() }, '取消')),
       sp !== null ? h('div', { class: 'hint' }, c.shop ? '出售價＝買價 -1；商店的牌賣掉後直接銷毀' : '出售價＝買價 -1；賣掉的牌進棄牌堆') : null,
       can ? null : h('div', { class: 'hint' }, why)), { x: false });
   },
   async useCard(c) {
-    const g = UI.g, d = CARD[c.id], list = g.cardTargets(UI.me, c.uid);
+    const g = UI.g, list = g.cardTargets(UI.me, c.uid);
     const play = t => UI.act({ type: 'play', uid: c.uid, ...t });
-    if (d.id === 'replace') { const u = await Dlg.multi(c); if (u) play({ uids: u }); return; }
+    if (c.id === 'replace') { const u = await Dlg.multi(c); if (u) play({ uids: u }); return; }
+    return Dlg.target(c.id, list, play, c.uid);
+  },
+  // 選目標（手牌和狡詐共用）；excl＝這張牌本身（決鬥押牌時排除）
+  async target(id, list, play, excl) {
+    const g = UI.g, d = CARD[id];
     if (d.target === 'none') return play({});
     if (d.target === 'slotNo') {
       const s = await Dlg.choose(`${d.name}：選一個號位`, list.map(t => ({ label: `${t.slot + 1} 號位`, value: t.slot })));
@@ -57,10 +64,20 @@ const Dlg = {
     }
     const who = `${d.name}：點選一位對手`;
     const label = { anySlot: `${d.name}：點選一顆對手的棋子`, handPlayer: who, player: who, other: who, bounty: who, shufflePlayer: who,
-      allied: `${d.name}：點選有盟約的其中一人`, ownGuard: `${d.name}：點選你的一顆護衛`, decoyGuard: `${d.name}：點選你的一顆護衛當誘餌` }[d.target];
+      allied: `${d.name}：點選有盟約的其中一人`, ownGuard: `${d.name}：點選你的一顆護衛`, decoyGuard: `${d.name}：點選你的一顆護衛當誘餌`,
+      standGuard: `${d.name}：點選你的一顆護衛當替身`, duelSlot: `${d.name}：點選一顆對手的棋子（你同號位也要有棋子）`, convertSlot: `${d.name}：點選一顆對手的棋子` }[d.target];
     UI.startTarget(label, list, async t => {
       if (d.id === 'bounty') { const n = await Dlg.amount(g.P(UI.me).coins); if (n) play({ ...t, amount: n }); return; }
+      if (d.id === 'duel') { const b = await Dlg.pickCard('🤺 決鬥：選一張要押的手牌（比買價）', excl); if (b != null) play({ ...t, bet: b }); return; }
       play(t);
+    });
+  },
+  pickCard(title, excl, force) { // 從手牌選一張
+    return new Promise(res => {
+      let d; const done = v => { d.close(); res(v); };
+      const hand = UI.g.P(UI.me).hand.filter(x => x.uid !== excl);
+      d = Dlg.open(h('div', {}, h('div', { class: 'row wrap' }, hand.map(x => h('div', { class: 'ord' }, Cards.el(x.id, { shop: x.shop, onclick: () => done(x.uid) }), h('div', { class: 'hint' }, `💰${CARD[x.id].price}`)))),
+        force ? null : h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => done(null) }, '取消'))), { title, x: false, keep: !!force });
     });
   },
   amount(max) { // 懸賞金額
@@ -105,29 +122,39 @@ const Dlg = {
     const opts = [];
     const a = { type: 'attack', target: pid, slot };
     opts.push({ label: `⚔ 攻擊（本回合剩 ${me.attacksLeft} 次）`, value: a, disabled: !g.legal(UI.me, a) });
-    for (const id of ['peek', 'reveal']) {
-      const c = card(id);
-      if (c) { const x = { type: 'play', uid: c.uid, target: pid, slot }; opts.push({ label: `${ICON.card(id)} ${CARD[id].name}（卡牌）`, value: x, disabled: !g.legal(UI.me, x) }); }
+    const seen = new Set();
+    for (const c of me.hand) { // 對棋子使用的牌：窺探、揭露、決鬥、策反
+      const d = CARD[c.id];
+      if (seen.has(c.id) || !['anySlot', 'duelSlot', 'convertSlot'].includes(d.target)) continue;
+      seen.add(c.id);
+      const x = { type: 'play', uid: c.uid, target: pid, slot };
+      opts.push({ label: `${ICON.card(c.id)} ${d.name}（卡牌）`, value: x, disabled: !UI.free() || !g.match(g.cardTargets(UI.me, c.uid), x) });
     }
-    if (me.skill === 'insight' || me.skill === 'bomb') {
+    if (me.skill === 'charm') {
       const x = { type: 'skill', target: pid, slot };
-      opts.push({ label: `${ICON.skill(me.skill)} ${SKILL[me.skill].name}（國王技能）`, value: x, disabled: !g.legal(UI.me, x) });
+      opts.push({ label: `${ICON.skill(me.skill)} 魅惑：策反這顆（國王技能）`, value: x, disabled: !g.legal(UI.me, x) });
     }
     opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
-    Dlg.choose(`${g.name(pid)} 的 ${slot + 1} 號位`, opts).then(x => x && UI.act(x));
+    Dlg.choose(`${g.name(pid)} 的 ${slot + 1} 號位`, opts).then(async x => {
+      if (!x) return;
+      if (x.type === 'play' && me.hand.find(c => c.uid === x.uid)?.id === 'duel') { const b = await Dlg.pickCard('🤺 決鬥：選一張要押的手牌（比買價）', x.uid); if (b == null) return; x.bet = b; }
+      UI.act(x);
+    });
   },
   ownMenu(slot) {
     const g = UI.g, me = g.P(UI.me), opts = [];
     if (!me.pieces[slot]) return;
     const sw = me.hand.find(c => c.id === 'swap');
     if (sw) { const x = { type: 'play', uid: sw.uid, slot }; opts.push({ label: '🔄 換位：國王移到這裡（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
-    if (me.skill === 'phantom') { const x = { type: 'skill', slot }; opts.push({ label: '👻 幻影：國王移到這裡（國王技能）', value: x, disabled: !g.legal(UI.me, x) }); }
+    const st2 = me.hand.find(c => c.id === 'double');
+    if (st2 && !me.pieces[slot].king) { const x = { type: 'play', uid: st2.uid, slot }; opts.push({ label: me.pieces[slot].stand ? '🎎 這顆已經是替身' : '🎎 替身：國王被命中時和這顆換位（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
+    if (!me.pieces[slot].king && !me.pieces[slot].job) JOBS.forEach(j => { const x = { type: 'upgrade', slot, job: j.id }; opts.push({ label: `${j.icon} 升級成${j.name}（${g.upgradePrice(UI.me)} 金幣）：${j.desc}`, value: x, disabled: !g.legal(UI.me, x) }); });
     const dc = me.hand.find(c => c.id === 'decoy');
     if (dc && !me.pieces[slot].king) { const x = { type: 'play', uid: dc.uid, slot }; opts.push({ label: me.pieces[slot].decoy ? '🪆 這顆已經是誘餌' : '🪆 誘餌：被窺探或揭露時顯示成國王（卡牌）', value: x, disabled: !g.legal(UI.me, x) }); }
     if (!S.hasKing(me)) { const x = { type: 'revive', slot }; opts.push({ label: `👑 國王復活：讓這顆護衛成為國王（${C.REVIVE_COST} 金幣）`, value: x, disabled: !g.legal(UI.me, x) }); }
-    if (!opts.length) { toast(me.pieces[slot].king ? '這是你的國王' : '這是你的護衛'); return; }
+    if (!opts.length) { toast(me.pieces[slot].king ? '這是你的國王' : me.pieces[slot].job ? `這是你的${JOB[me.pieces[slot].job].name}` : '這是你的護衛'); return; }
     opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
-    Dlg.choose(`你的 ${slot + 1} 號位（${me.pieces[slot].king ? '國王' : '護衛'}）`, opts).then(x => x && UI.act(x));
+    Dlg.choose(`你的 ${slot + 1} 號位（${me.pieces[slot].king ? '國王' : me.pieces[slot].job ? JOB[me.pieces[slot].job].name : '護衛'}）`, opts).then(x => x && UI.act(x));
   },
   playerMenu(pid) {
     const g = UI.g, me = g.P(UI.me), opts = [];
@@ -142,6 +169,7 @@ const Dlg = {
       const x = { type: 'play', uid: c.uid, target: pid };
       opts.push({ label: `${ICON.card(c.id)} ${d.name}（卡牌）`, value: x, disabled: !g.match(g.cardTargets(UI.me, c.uid), x) });
     }
+    if (me.skill === 'insight') { const x = { type: 'skill', target: pid }; opts.push({ label: '🔮 洞察：看他隨機一張手牌（國王技能）', value: x, disabled: !g.legal(UI.me, x) }); }
     opts.forEach(o => { if (o.disabled) o.why = g.whyNot(UI.me, o.value); });
     Dlg.choose(g.name(pid), opts).then(async x => {
       if (!x) return;
@@ -158,13 +186,23 @@ const Dlg = {
       return;
     }
     const list = g.skillTargets(UI.me), ok = UI.free() && list.length > 0;
-    const why = !S.hasKing(me) ? '國王已倒下，技能失效（國王復活後恢復）' : !UI.myTurn() ? '還沒輪到你' : sk.once && me.used[sk.id] ? (sk.once === 'game' ? '這局已經用過了' : '這一輪已經用過了') : '目前沒有合法目標';
+    const why = !S.hasKing(me) ? '國王已倒下，技能失效（國王復活後恢復）' : !UI.myTurn() ? '還沒輪到你' : g.whyNot(UI.me, { type: 'skill' });
     const d = Dlg.open(h('div', {}, h('p', {}, '要使用國王技能嗎？'),
       h('div', { class: 'row' }, h('button', { class: 'btn ok', disabled: !ok, onclick: () => { d.close(); go(); } }, '✔'), h('button', { class: 'btn no', onclick: () => d.close() }, '✖')),
       desc, ok ? null : h('div', { class: 'hint' }, why)), { title: `${ICON.skill(sk.id)} 國王技能：${sk.name}`, x: false });
-    const go = () => {
-      if (sk.id === 'assassin') return UI.act({ type: 'skill' });
-      const label = { phantom: '幻影：點選你的一顆護衛', insight: '洞察：點選一顆對手的棋子', bomb: '自爆：點選要炸的對手棋子' }[sk.id];
+    const go = async () => {
+      if (sk.id === 'tank') return UI.act({ type: 'skill' });
+      if (sk.id === 'berserk') {
+        const u = await Dlg.choose('🔥 戰鬥爽：棄掉哪張紅色牌換一次攻擊？', list.map(t => ({ label: `${ICON.card(me.hand.find(c => c.uid === t.uid).id)} ${CARD[me.hand.find(c => c.uid === t.uid).id].name}`, value: t.uid })));
+        if (u != null) UI.act({ type: 'skill', uid: u });
+        return;
+      }
+      if (sk.id === 'trick') {
+        const id = await Dlg.choose('🦊 狡詐：當成哪一張紅色牌？', g.trickCards().map(id => ({ label: `${ICON.card(id)} ${CARD[id].name}：${CARD[id].desc}`, value: id, disabled: !list.some(t => t.as === id), why: '目前沒有合法目標' })));
+        if (id) Dlg.target(id, list.filter(t => t.as === id).map(({ as, ...t }) => t), t => UI.act({ type: 'skill', as: id, ...t }));
+        return;
+      }
+      const label = { insight: '洞察：點選一位有手牌的對手', charm: '魅惑：點選一顆對手的棋子' }[sk.id];
       UI.startTarget(label, list, t => UI.act({ type: 'skill', ...t }));
     };
   },
@@ -196,8 +234,8 @@ const Dlg = {
   info() {
     const v = UI.v;
     Dlg.open(h('div', {}, h('table', { class: 'table-info' },
-      h('tr', {}, h('th', {}, '玩家'), h('th', {}, '擊殺'), h('th', {}, '棋子'), h('th', {}, '手牌'), h('th', {}, '盟約')),
-      v.players.map(p => h('tr', {}, h('td', {}, p.name), h('td', {}, p.kills), h('td', {}, p.alive), h('td', {}, p.handCount), h('td', {}, ...Table.allyTags(v, p.id))))),
+      h('tr', {}, h('th', {}, '玩家'), h('th', {}, '擊殺'), h('th', {}, '棋子'), h('th', {}, '手牌'), h('th', {}, '盟約'), h('th', {}, '狀態')),
+      v.players.map(p => h('tr', {}, h('td', {}, p.name), h('td', {}, p.kills), h('td', {}, p.alive), h('td', {}, p.handCount), h('td', {}, ...Table.allyTags(v, p.id)), h('td', {}, p.out ? `👻 幽靈（第 ${p.place} 名）` : null, p.human && p.bot ? h('span', { class: 'bot' }, '🤖代打') : null, ...Table.status(v, p.id))))),
     h('p', { class: 'hint', style: 'margin-top:8px' }, '資訊在打開面板時更新；有變化時請關閉後重新打開。')),
     { title: 'ⓘ 資訊面板', xText: '關閉' });
   },
@@ -211,9 +249,10 @@ const Dlg = {
   async ask(req) {
     const g = UI.g, me = g.P(UI.me), K = { keep: true, cancel: '不使用' };
     const kq = s => (me.pieces[s] ? (me.pieces[s].king ? '國王' : '護衛') : '');
+    const lab = c => (c.virtual ? `🐢 謹慎：當成「${CARD[c.id].name}」` : `${ICON.card(c.id)} ${CARD[c.id].name}`) + `：${CARD[c.id].desc}`;
     switch (req.kind) {
       case 'defend': {
-        const c = await Dlg.choose(`⚔ ${g.name(req.attacker)} 攻擊你的 ${req.slot + 1} 號位（${kq(req.slot)}）`, req.cards.map(c => ({ label: `${ICON.card(c.id)} ${CARD[c.id].name}：${CARD[c.id].desc}`, value: c })), K);
+        const c = await Dlg.choose(`⚔ ${g.name(req.attacker)} 攻擊你的 ${req.slot + 1} 號位（${kq(req.slot)}）`, req.cards.map(c => ({ label: lab(c), value: c })), K);
         if (!c) return null;
         if (c.id === 'frame') {
           const t = await Dlg.choose('嫁禍：把攻擊轉給誰？', req.frameTo.map(id => ({ label: g.name(id), value: id })), K);
@@ -227,9 +266,11 @@ const Dlg = {
       }
       case 'allyDefend': return Dlg.confirm(`🛡 盟友 ${g.name(req.victim)} 的 ${req.slot + 1} 號位被 ${g.name(req.attacker)} 攻擊`, '要替盟友打出一張「護盾」嗎？', K);
       case 'inspectDefend': {
-        const c = await Dlg.choose(`${req.pub ? '📢' : '👁'} ${g.name(req.by)} ${req.pub ? '揭露' : '窺探'}你的 ${req.slot + 1} 號位（${kq(req.slot)}）`, req.options.map(c => ({ label: `${ICON.card(c.id)} ${CARD[c.id].name}：${CARD[c.id].desc}`, value: c.uid })), K);
+        const c = await Dlg.choose(`${req.pub ? '📢' : '👁'} ${g.name(req.by)} ${req.pub ? '揭露' : '窺探'}你的 ${req.slot + 1} 號位（${kq(req.slot)}）`, req.options.map(c => ({ label: lab(c), value: c.uid })), K);
         return c;
       }
+      case 'resist': return Dlg.choose(`✋ ${g.name(req.by)} 對你使用「${CARD[req.card].name}」：${CARD[req.card].desc}`, req.options.map(c => ({ label: lab(c), value: c.uid })), K);
+      case 'duelPick': return Dlg.pickCard(`🤺 ${g.name(req.by)} 向你發起決鬥（${req.slot + 1} 號位）：選一張手牌比買價`, null, true);
       case 'allyInvite': return Dlg.confirm(`🤝 ${g.name(req.from)} 邀請你結盟`, `同意後由對方付 ${C.ALLY_COST} 金幣。盟友之間不能互相攻擊，可以替盟友打出護盾。`, K);
       case 'pass': {
         return new Promise(res => {
@@ -249,8 +290,6 @@ const Dlg = {
             { title: `🔨 ${g.name(req.by)} 對你使用破壞`, x: false, keep: true });
         });
       }
-      case 'robDefend': return Dlg.choose(`💰 ${g.name(req.by)} 搶劫你`, req.options.map(c => ({ label: `${ICON.card(c.id)} ${CARD[c.id].name}：${CARD[c.id].desc}`, value: c.uid })), K);
-      case 'intel': return Dlg.order(req.cards);
       case 'puppet': return Dlg.choose('🎎 魁儡發動：選一顆護衛成為新國王', req.slots.map(s => ({ label: `${s + 1} 號位`, value: s })), { keep: true, cancel: false });
     }
     return null;

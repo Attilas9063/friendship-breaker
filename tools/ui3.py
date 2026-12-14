@@ -7,9 +7,9 @@ with sync_playwright() as p:
     pg=ctx.new_page(); pg.set_default_timeout(15000)
     pg.on('pageerror', lambda e: errs.append('single: '+str(e)))
     pg.goto('http://localhost:8765/index.html'); pg.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'fool'}))"); pg.reload(); pg.evaluate("MSG_MS.fill(40); SPEED_MS.fill(5)")
-    pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click(); pg.locator('.opt-list .btn', has_text='基本牌組').click()
+    pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click(); pg.locator('.opt-list .btn', has_text='3 個 AI').click(); pg.locator('.opt-list .btn', has_text='基本牌組').click(); pg.locator('.opt-list .btn', has_text='淘汰模式').click()
     log('time options', pg.locator('.opt-list .btn').all_inner_texts())
-    pg.locator('.opt-list .btn', has_text='120 秒').click(); pg.click('.king-pick .pc >> nth=0')
+    pg.locator('.opt-list .btn', has_text='90 秒').click(); pg.click('.king-pick .pc >> nth=0')
     E=pg.evaluate
     def until(cond, t=60):
         end=time.time()+t

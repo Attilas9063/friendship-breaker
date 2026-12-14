@@ -13,8 +13,8 @@ const Online = {
 
   async start() {
     const R = Lobby.room, ms = (R.members = R.members.filter(m => m.online));
-    const bots = AI_NAMES.concat(['阿強', '小芳', '阿德']).filter(n => !ms.some(m => m.name === n));
-    const names = [...ms.map(m => m.name), ...bots].slice(0, 4);
+    const bots = AI_NAMES.concat(['阿偉', '小青', '阿傑']).filter(n => !ms.some(m => m.name === n));
+    const names = [...ms.map(m => m.name), ...bots].slice(0, Math.max(ms.length, R.settings.size || 4));
     App.stop();
     let g;
     const live = () => UI.g === g && Online.g === g;
@@ -36,8 +36,9 @@ const Online = {
       },
       gameOver: r => { if (!live()) return; Online.flush(); Online.all({ t: 'over', r }); setTimeout(() => live() && Screens.result(r), 900); },
       flash: (pid, slot) => { if (live()) { Table.flash(pid, slot); Online.all({ t: 'flash', pid, slot }); } },
+      fx: ev => { if (!live()) return; UI.fx(ev); if (ev.kind === 'curse') Online.to(ev.pid, { t: 'fx', ev }); else Online.all({ t: 'fx', ev }); },
     };
-    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, full: !!R.settings.full, turnTime: R.settings.turnTime ?? 90, io });
+    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, full: !!R.settings.full, mode: R.settings.mode || 'elim', turnTime: R.settings.turnTime ?? C.TURN_TIME, io });
     UI.turnTime = g.turnTime;
     ms.forEach((m, i) => (m.seat = g.st.players.find(p => p.who === i).id));
     Object.assign(Online, { on: true, role: 'host', g, asks: {}, picks: {}, ready: {} });
@@ -98,6 +99,8 @@ const Online = {
       let ok = false;
       try { ok = await g.humanAct(m.a, x.seat); } catch (e) { console.error(e); }
       Online.flush(); c.send({ t: 'res', id: m.id, ok });
+    } else if (m.t === 'ghost') { // 幽靈技能不受回合限制
+      g.ghostAct(x.seat, m.a); Online.flush();
     } else if (m.t === 'ans') {
       const q = Online.asks[m.id];
       if (q && q.pid === x.seat) { delete Online.asks[m.id]; q.res(m.v); }
@@ -170,18 +173,18 @@ const Online = {
       Lobby.conn.send({ t: 'act', id, a });
     });
     Object.assign(Online, { on: true, role: 'guest', g, v: null, log: m.log || [], acts: {} });
-    UI.g = g; UI.me = m.me; App.cfg.speed = m.speed; UI.turnTime = m.turnTime ?? 90;
+    UI.g = g; UI.me = m.me; App.cfg.speed = m.speed; UI.turnTime = m.turnTime ?? C.TURN_TIME;
   },
   apply(s) {
     const g = Online.g, v = s.v, first = !Online.v; if (!g) return;
     Online.v = v;
     g.st = {
       players: v.players.map(p => (p.id === v.me ? s.me : {
-        id: p.id, seat: p.seat, name: p.name, human: p.human, kills: p.kills, coins: 0, used: {}, skill: p.skill, attacksLeft: 0, fx: p.fx, now: p.now,
+        id: p.id, seat: p.seat, name: p.name, human: p.human, kills: p.kills, coins: 0, used: {}, skill: p.skill, attacksLeft: 0, fx: p.fx, now: p.now, tank: p.tank, curtain: p.curtain, grave: [], upgrades: 0, out: p.out, place: p.place, ghost: {},
         pieces: p.pieces.map(x => (x === 'empty' ? null : { king: x === 'king' })), hand: Array.from({ length: p.handCount }, () => ({})),
       })),
       turn: v.turn, round: v.round, over: v.over, result: v.result, alliances: v.alliances, truces: v.truces, marks: v.marks, log: Online.log, deck: [], discard: [],
-      full: v.full, skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties,
+      full: v.full, skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties, mode: v.mode, final: v.final,
     };
     g._endTurn = s.active ? true : null;
     g.deadline = s.active && s.left != null ? Date.now() + s.left : null;
@@ -195,6 +198,7 @@ const Online = {
       case 'st': Online.apply(m.s); break;
       case 'ev': Online.log.push(m.ev); Feed.push(m.ev); break;
       case 'flash': Table.flash(m.pid, m.slot); break;
+      case 'fx': UI.fx(m.ev); break;
       case 'turn': toast(UI.turnMsg()); break;
       case 'ask': Dlg.ask(m.req).then(v => Lobby.conn && Lobby.conn.send({ t: 'ans', id: m.id, v: v === undefined ? null : v })); break;
       case 'res': { const r = Online.acts[m.id]; delete Online.acts[m.id]; if (g) { g.mine = false; g.busy = false; } r && r(m.ok); UI.refresh(); break; }

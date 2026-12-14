@@ -1,9 +1,10 @@
 // 啟動、畫面切換、顯示速度、縮放
 const SPEED_MS = [700, 500, 350, 200, 100]; // 動作間隔；訊息另外至少顯示 1 秒
-const AI_NAMES = ['阿明', '小美', '大雄'];
+const AI_NAMES = ['阿明', '小美', '大雄', '阿強', '小芳', '阿德', '小莉'];
 const App = {
-  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal', full: false, turnTime: 90 },
-  load() { try { Object.assign(App.cfg, JSON.parse(localStorage.getItem('fb-cfg') || '{}')); } catch (e) {} },
+  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal', full: false, turnTime: 60, nAi: 3, size: 4 },
+  load() { try { Object.assign(App.cfg, JSON.parse(localStorage.getItem('fb-cfg') || '{}')); } catch (e) {}
+    if (!TURN_TIMES.some(t => t[0] === App.cfg.turnTime)) App.cfg.turnTime = C.TURN_TIME; }, // 舊設定（例如 120 秒）改回預設
   save() { try { localStorage.setItem('fb-cfg', JSON.stringify(App.cfg)); } catch (e) {} },
   applyCfg() { document.documentElement.style.setProperty('--fs', App.cfg.fs); },
 
@@ -25,8 +26,9 @@ const App = {
       turnStart: () => { if (live()) { UI.refresh(); toast(UI.turnMsg()); } },
       gameOver: r => live() && setTimeout(() => live() && Screens.result(r), 900),
       flash: (pid, s) => live() && Table.flash(pid, s),
+      fx: ev => live() && UI.fx(ev),
     };
-    g = new Game({ names: ['你', ...AI_NAMES], humanIndex: 0, aiLevel: level, full: !!App.cfg.full, turnTime: App.cfg.turnTime, io });
+    g = new Game({ names: ['你', ...AI_NAMES.slice(0, App.cfg.nAi || 3)], humanIndex: 0, aiLevel: level, full: !!App.cfg.full, mode: App.cfg.mode || 'elim', turnTime: App.cfg.turnTime, io });
     UI.turnTime = App.cfg.turnTime;
     UI.g = g; UI.me = g.st.players.find(p => p.human).id;
     Table.render();

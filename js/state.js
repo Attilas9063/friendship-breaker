@@ -5,7 +5,7 @@ const S = {
   pick(a) { return a[Math.floor(Math.random() * a.length)]; },
   newCard(id, shop = false) { return { uid: ++S.uid, id, shop }; },
 
-  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true, full = false }) {
+  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true, full = false, mode = 'elim' }) {
     const n = names.length, hum = humans || [humanIndex]; // 連線版可以有多名真人
     const deck = [];
     S.deckCards(full, skills).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
@@ -19,10 +19,10 @@ const S = {
         id: seat, seat, who, name: names[who], human: hum.includes(who), ai: hum.includes(who) ? null : aiLevel,
         pieces, coins: C.START_COINS, hand: [], kills: 0,
         skill: skills ? skillIds[seat] : null, used: {}, toughShield: false,
-        attacksLeft: 0, attackMax: C.ATTACKS, fx: {}, now: {},
+        attacksLeft: 0, attackMax: C.ATTACKS, fx: {}, now: {}, grave: [], upgrades: 0, curtain: false, tank: null, out: false, ghost: {},
       };
     });
-    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, full, skillsOn: skills, taunts: [], bounties: [] };
+    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, full, skillsOn: skills, taunts: [], bounties: [], seq: 0, mode, final: false };
     players.forEach(p => S.draw(st, p, C.START_HAND));
     return st;
   },
@@ -47,12 +47,13 @@ const S = {
   hasKing(p) { return S.kingSlot(p) >= 0; },
   guardSlots(p) { return p.pieces.map((x, i) => (x && !x.king ? i : -1)).filter(i => i >= 0); },
   pieceSlots(p) { return p.pieces.map((x, i) => (x ? i : -1)).filter(i => i >= 0); },
+  jobs(p, id) { return p.pieces.filter(x => x && !x.king && x.job === id).length; }, // 活著的某職業棋子數
   skillOn(p, id) { return p.skill === id && S.hasKing(p); }, // 國王倒下就失去技能
 
   allied(st, a, b) { return st.alliances.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); },
   allyOf(st, pid) { return st.alliances.filter(x => x.a === pid || x.b === pid).map(x => (x.a === pid ? x.b : x.a)); },
   truced(st, a, b) { return st.truces.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); },
-  others(st, pid) { return st.players.filter(p => p.id !== pid); },
+  others(st, pid) { return st.players.filter(p => p.id !== pid && !p.out); }, // 生存模式：淘汰的人（幽靈）不算
   leftOf(st, pid) { return st.players[(pid + 1) % st.players.length]; }, // 順時針下一位
 
   setKing(p, slot) { p.pieces.forEach((x, i) => { if (x) x.king = i === slot; }); },
@@ -66,12 +67,16 @@ const S = {
       me: pid, turn: st.turn, round: st.round, over: st.over, result: st.result,
       deckCount: st.deck.length, discardCount: st.discard.length,
       alliances: st.alliances.map(x => ({ ...x })), truces: st.truces.map(x => ({ ...x })),
-      full: st.full, skillsOn: st.skillsOn, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })),
+      full: st.full, skillsOn: st.skillsOn, mode: st.mode, final: st.final, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })),
       players: st.players.map(p => {
         const own = p.id === pid || st.over;
         return {
           id: p.id, name: p.name, seat: p.seat, human: p.human, bot: !!p.ai, kills: p.kills,
-          handCount: p.hand.length, alive: S.alive(p), toughShield: p.toughShield,
+          handCount: p.hand.length, alive: S.alive(p), toughShield: p.id === pid ? p.toughShield : false, // 堅韌護盾不公開
+          curtain: !!p.curtain, tank: p.tank ? { slot: S.kingSlot(p), shields: p.tank.shields } : null, // 黑幕、坦克公開
+          jobs: own ? p.pieces.map(x => (x && x.job) || null) : null, stands: p.id === pid ? p.pieces.map((x, i) => (x && x.stand ? i : -1)).filter(i => i >= 0) : null,
+          upgrades: p.id === pid ? p.upgrades : null, out: !!p.out, place: p.place || null, ghost: p.id === pid ? { ...p.ghost } : null,
+          skins: p.pieces.map(x => (x && x.skin) || null), jobLeft: own ? p.pieces.map(x => (x && x.job ? x.jobLeft ?? C.JOB_ROUNDS : null)) : null,
           pieces: p.pieces.map(x => (!x ? 'empty' : own ? (x.king ? 'king' : 'guard') : 'piece')),
           hand: p.id === pid ? p.hand.map(c => ({ ...c })) : null,
           coins: p.id === pid ? p.coins : null,
