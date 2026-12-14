@@ -14,6 +14,7 @@ class Game {
     this.st.players.forEach(p => { if (p.ai) this.ai[p.id] = AI.init(p.ai); });
   }
   P(id) { return this.st.players[id]; }
+  maxRounds() { return this.st.players.length * C.ROUNDS_PER_PLAYER; } // 開局人數 × 10 輪
   get cur() { return this.st.players[this.st.turn]; }
   name(id) { return this.P(id).name; }
 
@@ -63,8 +64,8 @@ class Game {
         await this.playTurn();
         if (st.over) break;
         do { st.turn = (st.turn + 1) % st.players.length; if (st.turn === 0) st.round++; } while (st.players[st.turn].out); // 跳過幽靈
-        if (st.round > C.MAX_ROUNDS) { this.timeEnd(); break; } // 輪數上限
-        if (st.round === C.MAX_ROUNDS && !st.lastRound) { st.lastRound = true; this.emit(`最終輪！第 ${C.MAX_ROUNDS} 輪結束後遊戲結束`, '⏰', null, 'turn'); }
+        if (st.round > this.maxRounds()) { this.timeEnd(); break; } // 輪數上限
+        if (st.round === this.maxRounds() && !st.lastRound) { st.lastRound = true; this.emit(`最終輪！第 ${this.maxRounds()} 輪結束後遊戲結束`, '⏰', null, 'turn'); }
         if (st.turnCount > 1500) { st.stuck = true; break; }
       }
     } catch (e) { if (e !== GAMEOVER) throw e; }
@@ -827,7 +828,7 @@ class Game {
       if (w.length > 1) { const k = w.filter(s => s.king); if (k.length === 1) w = k; }
       st.result = { scores, winners: w.map(s => s.id), draw: w.length > 1, timeUp: true };
     }
-    this.emit(`${C.MAX_ROUNDS} 輪打完，遊戲結束！`, '⏰', null, 'turn');
+    this.emit(`${this.maxRounds()} 輪打完，遊戲結束！`, '⏰', null, 'turn');
     this.io.gameOver && this.io.gameOver(st.result);
     throw GAMEOVER;
   }

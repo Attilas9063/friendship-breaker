@@ -109,7 +109,7 @@ async function d2() {
   ok(P(0).coins === 9 && g.upgradePrice(0) === 7, '升級價格 5、6、7…');
   ok(g.view(1).players[0].jobs === null, '升級不公開');
   await g.attack(1, 0, 4, 1); ok(ctx.S.alive(P(0)) === 5 && P(0).pieces[1].spent, '盾兵：自動擋下一次攻擊');
-  await g.attack(1, 0, 4, 1); ok(ctx.S.alive(P(0)) === 4, '盾兵每輪一次');
+  P(0).hand = []; await g.attack(1, 0, 4, 1); ok(ctx.S.alive(P(0)) === 4, '盾兵每輪一次');
   P(0).pieces[3].job = 'priest'; P(0).pieces[3].king = false; await g.attack(1, 0, 2, 1);
   st.turn = 0; g.turnStartEffects(P(0)); ok(P(0).pieces[2] && P(0).pieces[2].job === 'warrior', '牧師：復活最近被打掉的棋子，保留職業');
   P(0).pieces[3].job = 'thief'; const fr = give(0, 'coin'); await g.act(0, { type: 'thief', uid: fr.uid }); await g.act(0, { type: 'play', uid: fr.uid });
@@ -132,8 +132,9 @@ async function d2() {
   const g4 = N(); g4.st.players.forEach(p => { p.ai = 'fool'; }); g4.st.turn = 0; g4.st.round = 1; const p0 = g4.st.players[0]; p0.attacksLeft = 0;
   ok(!g4.legal(0, { type: 'attack', target: 1, slot: 0 }) && g4.whyNot(0, { type: 'attack', target: 1, slot: 0 }).includes('第一輪'), '第一輪禁止攻擊');
   // 輪數上限
-  const g5 = N(); g5.st.players.forEach(p => { p.ai = 'fool'; }); g5.st.round = C.MAX_ROUNDS; g5.st.turn = 3; g5.st.players.forEach(p => { p.hand = []; });
+  const g5 = N(); g5.st.players.forEach(p => { p.ai = 'fool'; }); g5.st.round = g5.maxRounds(); g5.st.turn = 3; g5.st.players.forEach(p => { p.hand = []; });
   try { g5.timeEnd(); } catch (e) {} ok(g5.st.over && g5.st.result.timeUp && g5.st.result.winners.length >= 1, '輪數上限：直接結束比分數');
+  ok(g5.maxRounds() === 40, '輪數上限＝人數 × 10（4 人 40 輪）');
   // 攻擊被阻擋：公開訊息不說是什麼擋的
   reset(); const logs = []; g.io.emit = e => logs.push(e); give(1, 'shield');
   await g.attack(0, 1, 2, 0); const pub = logs.filter(e => !e.to).map(e => e.text);

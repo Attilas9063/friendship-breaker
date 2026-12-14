@@ -83,7 +83,7 @@ const Table = {
     root.append(h('div', { class: 'center' }, h('div', { class: 'feed', id: 'feed' })));
     Table.renderFeed();
     root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店'), h('b', { class: 'shop-name' }, v.players[UI.me].name)));
-    root.append(h('div', { class: 'round-tag' }, `🕐 第 ${Math.min(v.round, C.MAX_ROUNDS)}／${C.MAX_ROUNDS} 輪${v.round === 1 ? '（禁止攻擊）' : v.round >= C.MAX_ROUNDS ? '（最終輪）' : ''}`));
+    root.append(h('div', { class: 'round-tag' }, `🕐 第 ${Math.min(v.round, (v.players.length * C.ROUNDS_PER_PLAYER))}／${(v.players.length * C.ROUNDS_PER_PLAYER)} 輪${v.round === 1 ? '（禁止攻擊）' : v.round >= (v.players.length * C.ROUNDS_PER_PLAYER) ? '（最終輪）' : ''}`));
     root.append(Table.me(v));
     if (UI.focus != null && UI.focus !== UI.me && v.players[UI.focus]) root.append(Table.opp(v, v.players[UI.focus]));
     if (g.paused) root.append(h('div', { class: 'pause-ov' }, h('div', {}, Online.on ? '⏸ 暫停中（房主暫停）' : '⏸ 暫停中'),
