@@ -1,7 +1,7 @@
 // 現行規則的檢查：node tools/rules.js
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(ctx);
-vm.runInContext(['data','icons','state','rules','ai'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.G=Game;this.S=S;this.C=C;', ctx);
+vm.runInContext(['data','icons','state','rules','ai', 'brain'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.G=Game;this.S=S;this.C=C;', ctx);
 const { G, S, C } = ctx; let bad = 0;
 const ok = (n, x) => { console.log(x ? '✔' : '✘', n); if (!x) bad++; };
 const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skills: false, io: {} }), st = g.st;
@@ -63,6 +63,13 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     [g, p] = mk(); c = give(p[0], 'roulette'); g.st.round = 1; ok('死亡輪盤：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; g.st.alliances.push({ a: 0, b: 1 }); dice(g, [4, 1, 4, 3], { 1: [2], 3: [4] });
     await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數，不補抽', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2 && !p[1].hand.length && !p[3].hand.length);
     [g, p] = mk(); p[1].pieces = [{ king: true }]; p[2].pieces = [{ king: true }]; dice(g, [6, 1, 1, 1]); try { await g.roulette(0); } catch (e) {} ok('死亡輪盤：同時淘汰，擊殺全部算完才結束', g.st.over && p[0].kills === 3); }
+  // 新 AI：不作弊、會算划不划算
+  { const B = vm.runInContext('Brain', ctx), A = vm.runInContext('AI', ctx), PS = vm.runInContext('PERS', ctx);
+    const g8 = new G({ names: 'ABCDEFGH'.split(''), humans: [], aiLevel: 'smart', io: {} }); g8.st.players.forEach(q => B.assign(g8, q.id)); ok('10 種個性，8 人局不重複', PS.length === 10 && new Set(Object.values(g8.ai).map(m => m.per)).size === 8);
+    const sm = () => { [g, p] = mk(); g.st.players.forEach(q => { q.ai = 'smart'; g.ai[q.id] = A.init('smart'); g.ai[q.id].per = 'actor'; }); };
+    const rate = (id, hand) => { let n = 0; for (let i = 0; i < 200; i++) { sm(); hand.forEach(h => give(p[1], h)); const c = give(p[1], 'resist'); p[1].coins = 5; if (B.decide(g, 1, { kind: 'resist', by: 0, card: id, options: [{ ...c }] })) n++; } return n / 200; };
+    const cheap = rate('steal', ['investigate', 'release']), big = rate('disarm', ['shield', 'peek']); ok(`騙牌：被奪取大多吞下去（${(cheap * 100).toFixed(0)}% 擋）、被繳械幾乎都擋（${(big * 100).toFixed(0)}%）`, cheap > .04 && cheap < .4 && big > .9);
+    sm(); g.st.turn = 0; for (const q of p) q.hand = []; give(p[1], 'shield'); const real = p[1].hand[0], see = JSON.stringify(g.view(0).players[1]); ok('AI 看不到別人的手牌和國王', !see.includes(real.uid) && !see.includes('king"')); }
   // 紅、黃分開
   { const Y = ['reveal', 'truce', 'wind', 'tax', 'bounty', 'shuffle', 'wanted', 'investigate', 'intel', 'taunt'], CD = vm.runInContext('CARDS', ctx), w = k => CD.filter(c => c.color === k).reduce((a, c) => a + c.weight, 0);
     ok('黃色 10 種、每人份 藍15 紅10 黃12 綠17', CD.filter(c => c.color === 'yellow').map(c => c.id).sort().join() === Y.slice().sort().join() && ['blue', 'red', 'yellow', 'green'].map(w).join() === '15,10,12,17');
@@ -103,6 +110,6 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   // 洞察
   [g, p] = mk(); sk(p[0], 'insight'); give(p[1], 'peek'); give(p[1], 'rob'); await g.act(0, { type: 'skill', target: 1 }); ok('洞察：只有自己看到全部手牌', seenBy(g, 0).includes('窺探、搶劫') && !seenBy(g, 2).includes('窺探、搶劫'));
   { const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), ver = /VERSION = 'v([\d.]+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8'))[1], q = [...html.matchAll(/(?:src|href)="(?:js|css)[^"]*"/g)].map(m => m[0]);
-    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 17 && q.every(x => x.endsWith(`?v=${ver}"`))); }
+    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 18 && q.every(x => x.endsWith(`?v=${ver}"`))); }
   console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0);
 })();

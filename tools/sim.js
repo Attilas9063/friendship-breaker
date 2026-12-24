@@ -3,7 +3,7 @@ const vm = require('vm'), fs = require('fs'), path = require('path');
 const dir = process.env.FB || path.join(__dirname, '..', 'js');
 const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise };
 vm.createContext(ctx);
-const src = ['data', 'icons', 'state', 'rules', 'ai'].map(f => fs.readFileSync(path.join(dir, f + '.js'), 'utf8')).join('\n')
+const src = ['data', 'icons', 'state', 'rules', 'ai', 'brain'].map(f => fs.readFileSync(path.join(dir, f + '.js'), 'utf8')).join('\n')
   + '\n;this.SKILL=SKILL;this.C=C;this.CARD=CARD;this.CARDS=CARDS;this.S=S;this.Game=Game;this.AI=AI;';
 vm.runInContext(src, ctx);
 if (process.env.SET) Object.assign(ctx.C, JSON.parse(process.env.SET)); // 比較測試：覆寫規則常數

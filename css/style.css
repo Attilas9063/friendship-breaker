@@ -276,3 +276,8 @@ input[type=range] { width: 220px; height: 30px; }
 .say.k-E span { font-size: 52px; } .say.k-S span { font-size: 96px; animation: say-in .25s ease-out both, say-wob .5s .3s 4 alternate ease-in-out; }
 .say.k-W span { background: #fff; color: #222; font-weight: bold; font-size: 21px; padding: 8px 16px; border-radius: 18px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
 @keyframes say-in { from { opacity: 0; scale: .3; } } @keyframes say-wob { from { rotate: -9deg; } to { rotate: 9deg; } }
+
+/* AI 說明 */
+.ai-help { width: 850px; height: 410px; overflow: auto; } .ai-help .table-info { font-size: .92em; } .ai-help .table-info td { padding: 6px 10px; } .ai-help td.l { text-align: left; } .ai-help td.l:last-child { min-width: 200px; } .ai-help td { white-space: normal; } .ai-help tr > td:nth-child(-n+2) { white-space: nowrap; }
+.per-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 8px; } .award.wide { grid-column: 1 / -1; } .award.wide small:last-child { font-size: 1em; color: #fff; }
+.set-row .btn.q { min-height: 36px; min-width: 40px; padding: 2px 8px; }

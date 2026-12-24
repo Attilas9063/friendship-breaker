@@ -10,6 +10,7 @@ const AI = {
   // ---------- 記憶 ----------
   observe(g, pid, info) {
     const m = g.ai[pid], L = AI.lv(g, pid);
+    if (Brain.on(g, pid)) Brain.observe(g, pid, info); // 一般以上：新 AI（brain.js）另外記
     switch (info.type) {
       case 'mark':
         if (info.result === 'blocked') break;
@@ -60,6 +61,7 @@ const AI = {
 
   // ---------- 回合行動 ----------
   nextAction(g, pid) {
+    if (Brain.on(g, pid)) return Brain.next(g, pid);
     const m = g.ai[pid], L = AI.lv(g, pid), v = g.view(pid), me = v.players[pid], st = g.st;
     if (m.stamp !== st.turnCount) { m.stamp = st.turnCount; m.buys = 0; m.sold = 0; m.target = null; m.upg = false; m.black = false; }
     const hand = me.hand, has = id => hand.find(c => c.id === id);
@@ -327,6 +329,7 @@ const AI = {
 
   // ---------- 回應 ----------
   decide(g, pid, req) {
+    if (Brain.on(g, pid)) return Brain.decide(g, pid, req);
     const L = AI.lv(g, pid), v = g.view(pid), m = g.ai[pid];
     switch (req.kind) {
       case 'defend': {

@@ -33,6 +33,7 @@ const Screens = {
         h('button', { class: 'btn', onclick: () => Tutorial.start() }, '新手教學'), h('button', { class: 'btn', onclick: () => Screens.quit() }, '離開遊戲')),
       h('div', { class: 'small-btns' },
         h('button', { class: 'btn', onclick: () => Screens.codex() }, '📖 圖鑑'),
+        h('button', { class: 'btn', onclick: () => AIHelp.open(0) }, '🤖 AI 強度'), h('button', { class: 'btn', onclick: () => AIHelp.open(1) }, '🎭 AI 個性'),
         h('button', { class: 'btn', onclick: () => Screens.settings() }, '⚙ 設定'),
         h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'),
         h('button', { class: 'btn', title: '聲音開關', onclick: e => { Sfx.toggle(); e.target.textContent = App.cfg.mute ? '🔇' : '🔊'; } }, App.cfg.mute ? '🔇' : '🔊'))));
