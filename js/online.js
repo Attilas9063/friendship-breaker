@@ -33,9 +33,9 @@ const Online = {
         if (!live()) return;
         UI.refresh(); Online.flush();
       },
-      gameOver: r => { if (!live()) return; Online.flush(); Online.all({ t: 'over', r }); setTimeout(() => live() && Screens.result(r), 900); },
+      gameOver: r => { if (!live()) return; Online.flush(); Online.all({ t: 'over', r }); setTimeout(() => live() && Screens.result(r), 1700); },
       flash: (pid, slot) => { if (live()) { Table.flash(pid, slot); Online.all({ t: 'flash', pid, slot }); } },
-      fx: ev => { if (!live()) return; UI.fx(ev); if (ev.kind === 'curse') Online.to(ev.pid, { t: 'fx', ev }); else Online.all({ t: 'fx', ev }); },
+      fx: ev => { if (!live()) return; UI.fx(ev); if (ev.kind === 'curse') Online.to(ev.pid, { t: 'fx', ev }); else if (ev.to) ev.to.forEach(p => Online.to(p, { t: 'fx', ev })); else Online.all({ t: 'fx', ev }); },
     };
     g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, mode: R.settings.mode || 'elim', turnTime: R.settings.turnTime ?? C.TURN_TIME, io });
     UI.turnTime = g.turnTime;
@@ -204,7 +204,7 @@ const Online = {
       case 'pick': Online.pickKing(m.left).then(s => { if (!Online.on) return; Online.showWait(); Lobby.conn.send({ t: 'picked', slot: s }); }); break;
       case 'ready': Online.showReady(m.list); break;
       case 'go': if (Online.wait) Online.wait.close(); break;
-      case 'over': Feed.drain().then(() => setTimeout(() => Online.on && Screens.result(m.r), 900)); break;
+      case 'over': Feed.drain().then(() => setTimeout(() => Online.on && Screens.result(m.r), 1200)); break;
     }
   },
   hostLost() { // 加入者和房主斷線：每 3 秒重連一次，最多 10 次

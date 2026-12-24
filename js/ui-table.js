@@ -36,8 +36,10 @@ const UI = {
   // 幽靈技能（單機直接呼叫規則；連線加入者送給房主）
   ghost(a) { if (Online.on && Online.role === 'guest') Lobby.conn.send({ t: 'ghost', a }); else { UI.g.ghostAct(UI.me, a); if (Online.on) Online.flush(); } },
   fx(ev) {
+    if (ev.to && !ev.to.includes(UI.me)) return;
+    if (ev.kind === 'show') return Fx.play(ev);
     if (ev.kind === 'curse' && ev.pid === UI.me) { UI.blank = { uid: ev.uid, until: Date.now() + 5000 }; UI.refresh(); setTimeout(() => UI.refresh(), 5100); }
-    if (ev.kind === 'dice') Dice.show(ev);
+    if (ev.kind === 'dice') { Dice.show(ev); Sfx.play('land'); }
     if (ev.kind === 'trash') {
       const to = ev.pid === UI.me ? $('.me-bar') : document.querySelector(`.seat-o[data-pid="${ev.pid}"]`), st = $('#stage');
       if (!to || !st) return;
@@ -117,7 +119,8 @@ const Table = {
     root.append(h('div', { class: 'top-btns' },
       h('button', { class: 'btn', title: '選單', onclick: () => Screens.gameMenu() }, '☰'),
       h('button', { class: `btn ${UI.canPause() ? '' : 'off'}`, title: UI.canPause() ? '暫停／繼續' : '只有房主能暫停', onclick: () => UI.togglePause() }, g.paused ? '▶' : '⏸'),
-      h('button', { class: 'btn', title: '資訊（Tab）', onclick: () => Dlg.info() }, 'ⓘ')));
+      h('button', { class: 'btn', title: '資訊（Tab）', onclick: () => Dlg.info() }, 'ⓘ'),
+      h('button', { class: 'btn', title: '聲音開關', onclick: () => { Sfx.toggle(); Table.render(); } }, App.cfg.mute ? '🔇' : '🔊')));
     root.append(Table.logBox(v));
     root.append(h('button', { class: 'btn primary end-btn', disabled: !UI.free(), onclick: () => UI.act({ type: 'end' }) }, '結束'));
     if (UI.tmode) root.append(h('div', { class: 'banner' }, '🎯 ' + UI.tmode.label, h('button', { class: 'btn', onclick: () => { UI.tmode = null; Table.render(); } }, '取消')));
@@ -272,7 +275,7 @@ setInterval(() => Table.tick(), 250);
 const MSG_MS = [2000, 1600, 1300, 1100, 1000]; // 依顯示速度，最少 1 秒
 const Feed = {
   q: [], cur: null, busy: false, waiters: [], n: 0, timer: 0,
-  push(ev) { if (ev.kind === 'hand') Dlg.showHand(ev); if (ev.kind === 'minor') return; Feed.q.push(ev); if (!Feed.busy) Feed.next(); }, // 次要訊息只進紀錄
+  push(ev) { Sfx.event(ev); if (ev.kind === 'hand') Dlg.showHand(ev); if (ev.kind === 'minor') return; Feed.q.push(ev); if (!Feed.busy) Feed.next(); }, // 次要訊息只進紀錄
   next() {
     if (!Feed.q.length) { Feed.busy = false; Feed.waiters.splice(0).forEach(r => r()); return; }
     Feed.busy = true; Feed.cur = Feed.q.shift(); Feed.n++; 

@@ -25,6 +25,14 @@ class Game {
     this.io.emit && this.io.emit(ev);
     this.sync();
   }
+  rec(pid, k, n = 1) { this.st.stat.p[pid][k] += n; } // 本局統計
+  recCard(id, i) { (this.st.stat.card[id] ||= [0, 0, 0, 0])[i]++; } // i：0 拿到、1 打出、2 買、3 賣
+  show(type, d = {}) { this.io.fx && this.io.fx({ kind: 'show', type, ...d }); } // 關鍵時刻演出；d.to：只給這些人看
+  finish() {
+    const st = this.st, s = st.stat;
+    st.result.stats = { ...s, t0: undefined, mode: st.mode, round: st.round, min: Math.max(1, Math.round((Date.now() - s.t0) / 60000)), skills: st.skillsOn, p: s.p.map((x, i) => ({ ...x, name: this.name(i), human: !!this.P(i).human, skill: SKILL[this.P(i).skill]?.name || '' })) };
+    this.io.gameOver && this.io.gameOver(st.result);
+  }
   sync() { this.st.players.forEach(p => { if (p.exposed != null && S.kingSlot(p) !== p.exposed) p.exposed = null; }); this.io.update && this.io.update(); } // 每個動作都馬上更新畫面和資訊面板（連線時也傳給其他人）
   async wait(u = 1) {
     this.sync();
@@ -348,7 +356,7 @@ class Game {
       case 'attack': p.attacksLeft--; await this.attack(pid, a.target, a.slot, pid); break;
       case 'play': await this.play(pid, a); break;
       case 'buy': {
-        const pr = this.price(pid, a.id); p.coins -= pr;
+        const pr = this.price(pid, a.id); p.coins -= pr; this.recCard(a.id, 0); this.recCard(a.id, 2); this.rec(pid, 'spend', pr);
         { const nc = S.newCard(a.id, true); nc.paid = pr; p.hand.push(nc); }
         this.emit(`${p.name} 從商店買了 1 張牌`, '⚖');
         this.emit(`你花 ${pr} 金幣買了「${CARD[a.id].name}」`, '⚖', [pid]);
@@ -357,24 +365,24 @@ class Game {
       case 'skill': await this.useSkill(pid, a); break;
       case 'sell': {
         const c = S.removeCard(p, a.uid), pr = this.sellPrice(c, pid);
-        p.coins += pr; S.discard(st, c); // 商店牌賣掉直接銷毀
+        p.coins += pr; S.discard(st, c); this.recCard(c.id, 3); // 商店牌賣掉直接銷毀
         this.emit(`${p.name} 賣了 1 張牌`, '💱');
         this.emit(`你賣掉「${CARD[c.id].name}」，得到 ${pr} 金幣`, '💱', [pid], 'minor');
         break;
       }
       case 'revive': {
-        p.coins -= C.REVIVE_COST; Object.assign(p.pieces[a.slot], { king: true, job: undefined, stand: undefined, decoy: undefined });
+        p.coins -= C.REVIVE_COST; this.rec(pid, 'spend', C.REVIVE_COST); Object.assign(p.pieces[a.slot], { king: true, job: undefined, stand: undefined, decoy: undefined });
         this.emit(`你花 ${C.REVIVE_COST} 金幣讓 ${a.slot + 1} 號位成為新國王`, '👑', [pid]);
         break;
       }
       case 'recruit': {
-        const pr = this.recruitPrice(pid); p.coins -= pr; const s = this.addPiece(p, { king: false, fresh: C.FRESH });
+        const pr = this.recruitPrice(pid); p.coins -= pr; this.rec(pid, 'spend', pr); const s = this.addPiece(p, { king: false, fresh: C.FRESH });
         this.emit(`${p.name} 招募了一顆小兵`, '➕');
         this.emit(`你花 ${pr} 金幣招募了 ${s + 1} 號位`, '➕', [pid], 'minor');
         break;
       }
       case 'upgrade': { // 不公開
-        const pr = this.upgradePrice(pid); p.coins -= pr; p.upgrades++;
+        const pr = this.upgradePrice(pid); p.coins -= pr; this.rec(pid, 'spend', pr); p.upgrades++;
         p.pieces[a.slot].job = a.job; delete p.pieces[a.slot].stand;
         this.emit(`你花 ${pr} 金幣把 ${a.slot + 1} 號位升級成${JOB[a.job].name}`, JOB[a.job].icon, [pid]);
         break;
@@ -402,7 +410,7 @@ class Game {
         break;
       }
       case 'swapSkill': { // 換國王技能：從沒人用的技能隨機 3 選 1
-        p.coins -= C.SWAP_SKILL;
+        p.coins -= C.SWAP_SKILL; this.rec(pid, 'spend', C.SWAP_SKILL);
         const list = S.shuffle(this.freeSkills()).slice(0, 3);
         let k = await this.ask(pid, { kind: 'swapSkill', options: list }); if (!list.includes(k)) k = S.pick(list);
         p.skill = k; p.toughShield = false; p.kingJob = null; [k, 'berserk'].forEach(x => delete p.used[x]);
@@ -418,7 +426,7 @@ class Game {
         if (ok && !S.allyOf(st, pid).length && !S.allyOf(st, a.target).length && p.coins >= C.ALLY_COST) {
           p.coins -= C.ALLY_COST;
           st.alliances.push({ a: pid, b: a.target, color: ALLY_COLORS[st.allyColor++ % ALLY_COLORS.length] });
-          this.emit(`${p.name} 和 ${this.name(a.target)} 結盟了`, '🤝');
+          this.emit(`${p.name} 和 ${this.name(a.target)} 結盟了`, '🤝'); this.rec(pid, 'ally'); this.rec(a.target, 'ally'); this.show('ally', { a: p.name, b: this.name(a.target) });
           this.tellAI(null, { type: 'alliance' });
         } else this.emit(`${this.name(a.target)} 拒絕了結盟`, '✋');
         break;
@@ -427,6 +435,7 @@ class Game {
         p.coins -= C.BREAK_COST;
         st.alliances = st.alliances.filter(x => !((x.a === pid && x.b === a.target) || (x.b === pid && x.a === a.target)));
         this.emit(`${p.name} 和 ${this.name(a.target)} 絕交了！`, '💔');
+        this.rec(pid, 'brk'); p.broke = { [a.target]: st.turnCount }; this.show('break', { a: p.name, b: this.name(a.target) }); await this.wait(3);
         this.tellAI(null, { type: 'betray', by: pid, victim: a.target });
         break;
       }
@@ -437,7 +446,7 @@ class Game {
   async play(pid, a) {
     const st = this.st, p = this.P(pid);
     const card = S.removeCard(p, a.uid); S.discard(st, card);
-    const d = CARD[card.id];
+    const d = CARD[card.id]; this.recCard(d.id, 1); this.rec(pid, 'used');
     const tn = a.target !== undefined && a.target !== pid ? this.name(a.target) : '';
     this.emit(`${p.name} 使用了「${d.name}」${tn ? '，目標 ' + tn : ''}`, ICON.card(d.id), null, 'play');
     await this.wait(0.5);
@@ -446,7 +455,7 @@ class Game {
   // 被動打出一張牌
   spend(p, uid) {
     const c = S.removeCard(p, uid); if (!c) return null;
-    S.discard(this.st, c);
+    S.discard(this.st, c); this.recCard(c.id, 1); this.rec(p.id, 'used');
     return c;
   }
   // 抵抗：被紅色牌指定時（黃色、黑色牌不能抵抗）。法師自動擋；抵抗牌、謹慎（沉默還能用淨化）跳視窗問
@@ -489,7 +498,7 @@ class Game {
         }
         break;
       }
-      case 'wind': await this.wind(); break;
+      case 'wind': this.show('wind'); await this.wait(3); await this.wind(); break;
       case 'curtain': p.curtain = true; this.emit(`${p.name} 拉上黑幕：到他的下回合前，窺探和揭露都只看到全黑`, '🕶️'); break;
       case 'double': p.pieces[a.slot].stand = true; this.emit(`你指定 ${a.slot + 1} 號位當替身`, '🎎', [pid]); break;
       default: await this.playExp(p, d.id, a);
@@ -641,7 +650,7 @@ class Game {
   async duel(pid, tid) {
     const p = this.P(pid), t = this.P(tid), vs = `${p.name} 對 ${t.name}`;
     p.attacksLeft--;
-    this.emit(`${p.name} 向 ${t.name} 發起決鬥！`, '🤺', null, 'attack');
+    this.emit(`${p.name} 向 ${t.name} 發起決鬥！`, '🤺', null, 'attack'); this.show('duel', { a: p.name, b: t.name }); await this.wait(3);
     let n, title = '🤺 決鬥';
     for (;;) {
       n = await this.roll([pid, tid], title, `${vs}：點數小的人失去一半棋子`);
@@ -649,7 +658,8 @@ class Game {
       await this.showDice('🤺 平手，重骰！', [pid, tid].map(id => ({ id, n: n[id], note: '平手' })));
       title = '🤺 決鬥：平手重骰';
     }
-    const win = n[pid] > n[tid] ? pid : tid, lose = win === pid ? tid : pid, k = Math.ceil(S.alive(this.P(lose)) / 2);
+    const win = n[pid] > n[tid] ? pid : tid, lose = win === pid ? tid : pid; this.rec(win, 'dwin'); this.rec(lose, 'dlose');
+    const k = Math.ceil(S.alive(this.P(lose)) / 2);
     await this.showDice(`🤺 ${this.name(win)} 贏了決鬥！`, [pid, tid].map(id => ({ id, n: n[id], bad: id === lose, note: id === win ? '勝' : `失去 ${k} 顆棋子` })));
     this.emit(`${this.name(win)} 贏了決鬥，${this.name(lose)} 失去 ${k} 顆棋子`, '🤺');
     await this.lose(win, [{ id: lose, n: k }]);
@@ -657,8 +667,9 @@ class Game {
   // 死亡輪盤：全部人各骰一顆，比提出者小的各失去一顆
   async roulette(pid) {
     const ids = this.st.players.filter(o => !o.out).map(o => o.id);
+    this.show('roulette', { a: this.name(pid) }); await this.wait(3);
     const n = await this.roll(ids, '☠️ 死亡輪盤', `點數比 ${this.name(pid)} 小的人，失去一顆棋子`);
-    const bad = ids.filter(i => n[i] < n[pid]);
+    const bad = ids.filter(i => n[i] < n[pid]); bad.forEach(i => this.rec(i, 'dlose'));
     await this.showDice('☠️ 死亡輪盤', ids.map(id => ({ id, n: n[id], bad: bad.includes(id), note: id === pid ? '提出者' : bad.includes(id) ? '失去 1 顆' : '沒事' })));
     this.emit(bad.length ? `死亡輪盤：${bad.map(i => this.name(i)).join('、')} 各失去一顆棋子` : '死亡輪盤：所有人都沒事', '☠️');
     await this.lose(pid, bad.map(id => ({ id, n: 1 })));
@@ -779,13 +790,14 @@ class Game {
     const t = this.P(tid);
     if (t.tank && S.hasKing(t)) slot = S.kingSlot(t); // 坦克：攻擊強制改打國王
     this.emit(`${this.name(aid)} 攻擊 ${t.name} 的 ${slot + 1} 號位`, '⚔', null, 'attack');
+    this.rec(aid, 'atk'); this.rec(tid, 'def'); this.st.stat.vs[aid][tid]++; if (this.P(aid).broke?.[tid] === this.st.turnCount) this.rec(aid, 'stab');
     this.io.flash && this.io.flash(tid, slot);
     await this.wait(0.7);
     let blocked = false, frameTo = null, counter = false;
     const pc = t.pieces[slot], sm = this.guard(t, 'shieldman');
     const stand = pc && pc.king ? t.pieces.findIndex(x => x && !x.king && x.stand) : -1;
     // 所有擋下攻擊的方式，公開訊息一律是「攻擊被阻擋」；是什麼擋的只有被攻擊的人知道
-    const blk = (why, to = [tid]) => { blocked = true; this.emit(`${this.name(aid)} 對 ${t.name} 的攻擊被阻擋`, '🛡️'); this.emit(`${t.name} 用「護盾」擋下了`, '🛡️', [aid], 'minor'); this.emit(why, '🛡️', to, 'minor'); };
+    const blk = (why, to = [tid]) => { blocked = true; this.rec(tid, 'blk'); this.rec(aid, 'blocked'); this.emit(`${this.name(aid)} 對 ${t.name} 的攻擊被阻擋`, '🛡️'); this.emit(`${t.name} 用「護盾」擋下了`, '🛡️', [aid], 'minor'); this.emit(why, '🛡️', to, 'minor'); };
     if (pc && pc.fresh) blk('新棋子保護中');
     else if (pc && pc.king && t.tank && t.tank.shields > 0) { t.tank.shields--; blk(`坦克護盾擋下（剩 ${t.tank.shields} 次）`); }
     else if (pc && pc.king && t.toughShield) { t.toughShield = false; blk('堅韌的護盾擋下了攻擊'); }
@@ -842,7 +854,8 @@ class Game {
     const t = this.P(tid), piece = t.pieces[slot];
     t.pieces[slot] = null;
     t.grave.push({ slot, job: piece.job || null, king: !!piece.king }); // 祭司復活用
-    this.P(credit).kills++;
+    this.P(credit).kills++; this.rec(credit, 'kill'); this.rec(tid, 'lost');
+    if (piece.king) { if (credit !== tid) this.rec(credit, 'kings'); this.show('kingdown', { b: t.name, victim: tid, to: [...new Set([aid, tid])] }); } // 國王死活只有當事人知道
     const bs = this.st.bounties.filter(b => b.target === tid);
     if (bs.length) {
       const sum = bs.reduce((x, b) => x + b.amount, 0);
@@ -875,8 +888,8 @@ class Game {
     if (w.length > 1) { const k = w.filter(s => s.king); if (k.length === 1) w = k; }
     st.result = { scores, winners: w.map(s => s.id), draw: w.length > 1 };
     const out = scores.filter(s => s.out).map(s => s.name).join('、');
-    this.emit(`${out} 被淘汰，遊戲結束！`, '🏁', null, 'turn');
-    this.io.gameOver && this.io.gameOver(st.result);
+    this.emit(`${out} 被淘汰，遊戲結束！`, '🏁', null, 'turn'); this.show('out', { a: out });
+    this.finish();
     if (this._endTurn) this.endHumanTurn();
     throw GAMEOVER;
   }
@@ -899,7 +912,7 @@ class Game {
       st.result = { scores, winners: w.map(s => s.id), draw: w.length > 1, timeUp: true };
     }
     this.emit(`${this.maxRounds()} 輪打完，遊戲結束！`, '⏰', null, 'turn');
-    this.io.gameOver && this.io.gameOver(st.result);
+    this.finish();
     throw GAMEOVER;
   }
 
@@ -914,7 +927,7 @@ class Game {
       const scores = st.players.map(p => ({ id: p.id, name: p.name, kills: p.kills, alive: S.alive(p), king: S.hasKing(p), place: p.place || 1, out: !!p.out }));
       st.result = { scores, winners: w.map(p => p.id), draw: w.length > 1, mode: 'surv' };
       this.emit(w.length > 1 ? `${w.map(p => p.name).join('、')} 同時被淘汰，平局！` : `${w[0].name} 活到最後，獲勝！`, '🏆', null, 'turn');
-      this.io.gameOver && this.io.gameOver(st.result);
+      this.finish();
       if (this._endTurn) this.endHumanTurn();
       throw GAMEOVER;
     }
@@ -928,7 +941,7 @@ class Game {
   }
   eliminate(p, place) {
     const st = this.st;
-    p.out = true; p.place = place; p.coins = 0; p.tank = null; p.curtain = false;
+    this.show('out', { a: p.name }); p.out = true; p.place = place; p.coins = 0; p.tank = null; p.curtain = false;
     p.hand.splice(0).forEach(c => S.discard(st, c));
     st.alliances = st.alliances.filter(x => x.a !== p.id && x.b !== p.id);
     st.truces = st.truces.filter(x => x.a !== p.id && x.b !== p.id);

@@ -34,7 +34,8 @@ const Screens = {
       h('div', { class: 'small-btns' },
         h('button', { class: 'btn', onclick: () => Screens.codex() }, '📖 圖鑑'),
         h('button', { class: 'btn', onclick: () => Screens.settings() }, '⚙ 設定'),
-        h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'))));
+        h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'),
+        h('button', { class: 'btn', title: '聲音開關', onclick: e => { Sfx.toggle(); e.target.textContent = App.cfg.mute ? '🔇' : '🔊'; } }, App.cfg.mute ? '🔇' : '🔊'))));
   },
   // 單機設定：和房間同一套選項
   solo() {
@@ -63,12 +64,14 @@ const Screens = {
     const cfg = App.cfg, body = h('div', {});
     const seg = (key, opts, after) => h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { class: `btn ${cfg[key] === v ? 'on' : ''}`, onclick: e => { cfg[key] = v; App.save(); after && after(v); [...e.target.parentNode.children].forEach(b => b.classList.remove('on')); e.target.classList.add('on'); } }, t)));
     const row = (label, ctl, hint) => h('div', { class: 'set-row' }, h('label', {}, label), ctl, hint ? h('span', { class: 'hint' }, hint) : null);
-    const vol = h('input', { type: 'range', min: 0, max: 100, value: cfg.vol, oninput: e => { cfg.vol = +e.target.value; App.save(); } });
+    const vol = k => h('input', { type: 'range', min: 0, max: 100, value: cfg[k], oninput: e => { cfg[k] = +e.target.value; if (+e.target.value) cfg.mute = false; App.save(); Sfx.init(); Sfx.level(); }, onchange: () => k === 'vol' && Sfx.play('coin') });
     body.append(
       row('視窗模式', h('div', { class: 'seg' },
         h('button', { class: 'btn', onclick: () => { document.documentElement.requestFullscreen?.().catch(() => toast('這個瀏覽器不支援全螢幕')); } }, '全螢幕'),
         h('button', { class: 'btn', onclick: () => { document.fullscreenElement && document.exitFullscreen(); } }, '視窗')), '網頁版沒有無邊框全螢幕'),
-      row('音量', vol, '目前沒有音效'),
+      row('音效', vol('vol')),
+      row('背景音樂', vol('bgm'), '拉到最左邊就關掉'),
+      row('關鍵時刻演出', seg('fx', [[true, '開啟'], [false, '關閉']])),
       row('字體和圖示大小', seg('fs', [[0.9, '小'], [1, '中'], [1.15, '大']], () => App.applyCfg())),
       row('語言', h('div', { class: 'seg' }, h('button', { class: 'btn on' }, '繁體中文'))),
       row('顯示速度', seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), '1 最慢、5 最快'));
@@ -107,8 +110,9 @@ const Screens = {
   },
 
   result(r) {
-    Update.check();
+    Update.check(); Fx.stop();
     UI.refresh();
+    if (r.winners.includes(UI.me)) { Sfx.play('win'); Fx.confetti(); } else Sfx.play('lose');
     if (r.mode === 'surv') return Screens.survResult(r);
     const rows = r.scores.slice().sort((a, b) => b.score - a.score);
     const win = r.winners.map(id => UI.g.name(id)).join('、');
@@ -118,12 +122,15 @@ const Screens = {
       h('table', { class: 'table-info result' },
         h('tr', {}, ['玩家', '擊殺', '存活棋子', '國王', '總分'].map(t => h('th', {}, t))),
         rows.map(s => h('tr', {}, [s.name + (s.out ? '（淘汰）' : ''), s.kills, s.alive, s.king ? '👑 存活' + (C.KING_SCORE ? ' +' + C.KING_SCORE : '') : '倒下', s.score].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
+      Screens.awardLine(r),
       h('div', { class: 'hint' }, `得分＝擊殺數＋存活棋子數${C.KING_SCORE ? `＋國王存活 ${C.KING_SCORE} 分` : ''}；同分時有國王的人獲勝`),
       h('div', { class: 'row' },
         Online.on ? h('button', { class: 'btn primary', onclick: () => { d.close(); Online.again(); } }, '回到房間') : h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
+        h('button', { class: 'btn', onclick: () => Stats.show(r) }, '📊 本局統計'),
         h('button', { class: 'btn', onclick: () => d.close() }, '看桌面'),
         h('button', { class: 'btn', onclick: () => { d.close(); Screens.menu(); } }, '回主選單'))), { title, x: false, keep: true });
   },
+  awardLine(r) { return h('div', { class: 'award-line' }, Stats.awards(r.stats).slice(0, 2).map(a => h('span', {}, `${a.icon} ${a.name}：`, h('b', {}, a.who)))); },
   survResult(r) { // 生存模式：名次
     const rows = r.scores.slice().sort((a, b) => a.place - b.place), win = r.winners.map(id => UI.g.name(id)).join('、');
     const title = r.draw ? `🤝 平局：${win}` : r.winners.includes(UI.me) ? '🏆 你活到最後！' : `🏁 ${win} 活到最後`;
@@ -131,9 +138,11 @@ const Screens = {
     d = Dlg.open(h('div', {},
       h('table', { class: 'table-info result' }, h('tr', {}, ['名次', '玩家', '擊殺'].map(t => h('th', {}, t))),
         rows.map(s => h('tr', {}, [`第 ${s.place} 名`, s.name + (s.out ? ' 👻' : ''), s.kills].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
+      Screens.awardLine(r),
       h('div', { class: 'hint' }, '生存模式：最後活下來的人獲勝；同時被淘汰的人名次相同'),
       h('div', { class: 'row' },
         Online.on ? h('button', { class: 'btn primary', onclick: () => { d.close(); Online.again(); } }, '回到房間') : h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
+        h('button', { class: 'btn', onclick: () => Stats.show(r) }, '📊 本局統計'),
         h('button', { class: 'btn', onclick: () => d.close() }, '看桌面'),
         h('button', { class: 'btn', onclick: () => { d.close(); Screens.menu(); } }, '回主選單'))), { title, x: false, keep: true });
   },

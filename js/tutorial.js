@@ -116,7 +116,7 @@ const Tutorial = {
     await say('接著花錢。點中間的「商店」，買一張護盾，買完按「離開」。\n等等一定用得到，我只能說到這裡。', { find: () => (g.busy ? null : btn('✔') || (shield() ? btn('離開') : layer('.shop-grid .card') || $('.shop-btn'))), until: () => shield() && !layer('.dlg') });
     await say('再請一顆新的小兵。棋子越多，招募越貴。', { find: () => (g.busy ? null : $('.recruit-btn')), until: () => !g.busy && S.alive(me) === 6 }); await idle();
     // 6 結盟
-    await say('該交朋友了。點小美，再點她的名字，選「邀請結盟」。\n結盟不用錢，畢竟友情本來就不值錢。', { find: () => (g.busy ? null : btn('邀請結盟') || (UI.focus === MEI && $('.opp.focus .nm')) || seat(MEI)), until: () => !g.busy && S.allied(st, ME, MEI) }); await idle();
+    await say('該交朋友了。點小美的名字，面板跳出來後再點一次名字，選「邀請結盟」。\n結盟不用錢，畢竟友情本來就不值錢。', { find: () => (g.busy ? null : btn('邀請結盟') || (UI.focus === MEI && $('.opp.focus .nm')) || seat(MEI)?.querySelector('.nm-sq')), until: () => !g.busy && S.allied(st, ME, MEI) }); await idle();
     await hit(MING, 0, '結盟成功！盟友不能互打，還可以幫對方擋攻擊。\n趁感情還在，再補阿明一下。'); await idle();
     await end('完美的一回合。\n按「結束」，把背後交給你最信任的盟友，小美。');
     // 7 背叛
@@ -139,7 +139,7 @@ const Tutorial = {
     while (!over) await new Promise(r => setTimeout(r, 50));
     await idle(); if (!live()) return;
     // 9 結束
-    Tutorial.close(); Tutorial.mark(); UI.refresh();
+    Tutorial.close(); Tutorial.mark(); UI.refresh(); Sfx.play('win'); Fx.confetti();
     let d; const go = f => { d.close(); Screens.menu(); f && f(); };
     d = Dlg.open(h('div', { class: 'tut-end' }, h('p', {}, '小美出局，遊戲結束。「擊殺數＋存活棋子數」最高的人獲勝，也就是你。'),
       h('ul', {}, ['正式對局的第一輪不能攻擊，先布局。', '還有「生存模式」：活到最後的人獲勝。', '小兵可以升級成職業，國王還有專屬技能，加上另外 30 種牌，都在圖鑑裡。', '今天的盟友，就是明天的小美。'].map(t => h('li', {}, t))),

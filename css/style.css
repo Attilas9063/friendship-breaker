@@ -231,3 +231,37 @@ input[type=range] { width: 220px; height: 30px; }
 .tut-box.shake { animation: tut-shake .3s; } @keyframes tut-shake { 25% { translate: -8px; } 75% { translate: 8px; } }
 .tut-skip { position: absolute; left: 8px; top: 102px; pointer-events: auto; font-size: .9em; }
 .tut-end { max-width: 520px; line-height: 1.7; } .tut-end ul { margin: 8px 0 8px 22px; }
+
+/* 關鍵時刻演出 */
+.fx { position: absolute; inset: 0; z-index: 130; pointer-events: none; overflow: hidden; display: flex; align-items: center; justify-content: center; animation: fx-bg 1.5s both; }
+@keyframes fx-bg { 0%, 100% { opacity: 0; } 10%, 82% { opacity: 1; } }
+.fx .cap { position: absolute; top: 62%; font-size: 44px; font-weight: 900; color: #fff; text-shadow: 0 0 6px #000, 0 4px 14px #000; animation: fx-pop .4s .15s both; white-space: nowrap; }
+.fx .cap.small { font-size: 30px; top: 30%; background: rgba(20, 24, 32, .85); padding: 8px 22px; border-radius: 30px; }
+.fx .sub { position: absolute; top: 75%; font-size: 20px; color: #ffd; text-shadow: 0 0 6px #000; animation: fx-pop .4s .5s both; }
+@keyframes fx-pop { from { opacity: 0; scale: 2.2; } }
+.fx-break { background: rgba(60, 0, 10, .6); }
+.fx-break .half { position: absolute; width: 340px; height: 200px; top: 150px; background: #e0506a; color: #fff; font-size: 38px; display: flex; align-items: center; }
+.fx-break .half.l { left: 220px; justify-content: center; border-radius: 30px 0 0 30px; clip-path: polygon(0 0, 100% 0, 88% 20%, 100% 40%, 86% 60%, 98% 80%, 88% 100%, 0 100%); animation: fx-tl .9s .45s cubic-bezier(.3, 0, .2, 1) both; }
+.fx-break .half.r { left: 525px; justify-content: center; border-radius: 0 30px 30px 0; clip-path: polygon(10% 0, 100% 0, 100% 100%, 0 100%, 9% 80%, 0 60%, 11% 40%, 0 20%); animation: fx-tr .9s .45s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes fx-tl { to { transform: translate(-120px, 50px) rotate(-14deg); } } @keyframes fx-tr { to { transform: translate(120px, 50px) rotate(14deg); } }
+.fx-duel { background: rgba(0, 0, 0, .6); }
+.fx-duel .side { position: absolute; top: 210px; width: 50%; height: 130px; font-size: 46px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+.fx-duel .side.l { left: 0; background: linear-gradient(90deg, #b3271c, #d9483b); padding-right: 90px; animation: fx-sl .35s ease-out both; } .fx-duel .side.r { right: 0; background: linear-gradient(90deg, #3d7fe0, #1f4f9c); padding-left: 90px; animation: fx-sr .35s ease-out both; }
+@keyframes fx-sl { from { transform: translateX(-100%); } } @keyframes fx-sr { from { transform: translateX(100%); } }
+.fx-duel .vs { position: absolute; z-index: 2; top: 200px; font-size: 110px; line-height: 150px; animation: fx-pop .3s .3s both; }
+.fx-roulette { background: radial-gradient(circle, rgba(40, 0, 0, .4), rgba(120, 0, 0, .85)); } .fx-roulette .skull { font-size: 190px; margin-bottom: 110px; animation: fx-spin 1.3s cubic-bezier(.1, .7, .2, 1) both; }
+@keyframes fx-spin { from { transform: rotate(-900deg) scale(.3); } }
+.fx-wind i { position: absolute; font-size: 54px; font-style: normal; animation: fx-orbit 1.4s var(--d) ease-in-out both; }
+@keyframes fx-orbit { 0% { transform: rotate(var(--a)) translateX(60px); opacity: 0; } 30% { opacity: 1; } 100% { transform: rotate(calc(var(--a) + 300deg)) translateX(var(--r)) rotate(200deg); opacity: 0; } }
+.fx-kingdown { background: rgba(0, 0, 0, .5); } .fx-kingdown .crown { font-size: 150px; margin-bottom: 120px; animation: fx-fall 1s cubic-bezier(.5, 0, .7, 1) both; }
+@keyframes fx-fall { 0% { transform: translateY(-330px); } 55% { transform: translateY(20px) rotate(70deg); } 72% { transform: translateY(-34px) rotate(105deg); } 100% { transform: translateY(24px) rotate(160deg); } }
+.fx-out .stamp { font-size: 58px; font-weight: 900; color: #ff5b4b; border: 8px solid #ff5b4b; border-radius: 16px; padding: 10px 34px; rotate: -9deg; background: rgba(20, 0, 0, .75); animation: fx-pop .28s both; }
+.fx-confetti { animation: none; z-index: 145; } .fx-confetti i { position: absolute; top: -20px; width: 11px; height: 18px; animation: fx-drop 2.6s ease-in both; } @keyframes fx-drop { to { transform: translateY(680px) rotate(var(--r)); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .fx * { animation-duration: .01s !important; animation-delay: 0s !important; } }
+
+/* 本局統計 */
+.stats { width: 860px; } .stats-box { height: 360px; overflow: auto; margin: 8px 0; } .stats .table-info td, .stats .table-info th { padding: 5px 8px; }
+.stats .table-info th { position: sticky; top: 0; background: #262b38; }
+.award-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.award { display: flex; gap: 10px; align-items: center; background: #323a4c; border-radius: 12px; padding: 9px 12px; } .award .ic { font-size: 30px; } .award small { display: block; color: #b9c2d6; } .award b { color: var(--gold); }
+.award-line { display: flex; gap: 22px; justify-content: center; margin: 10px 0 4px; } .award-line b { color: var(--gold); }

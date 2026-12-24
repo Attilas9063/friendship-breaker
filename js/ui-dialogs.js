@@ -350,7 +350,7 @@ const Dice = {
       let step = 0;
       btn.addEventListener('click', () => {
         if (step === 0) {
-          step = 1; btn.disabled = true; txt.textContent = '…';
+          step = 1; btn.disabled = true; txt.textContent = '…'; Sfx.play('roll'); setTimeout(() => Sfx.play('land'), 1250);
           const [x, y] = Dice.TURN[req.n]; cube.style.transform = `rotateX(${x + 1080}deg) rotateY(${y + 1440}deg)`; cube.parentNode.classList.add('go');
           setTimeout(() => { step = 2; btn.disabled = false; btn.textContent = '送出'; txt.textContent = `你骰到 ${req.n} 點`; }, 1400);
         } else if (step === 2) {
