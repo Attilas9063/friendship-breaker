@@ -30,7 +30,7 @@ const Screens = {
       h('div', { class: 'main-btns' },
         h('button', { class: 'btn primary', onclick: () => Screens.solo() }, '單機遊玩'), soon('快速配對'),
         h('button', { class: 'btn', onclick: () => Lobby.create() }, '創建房間'), h('button', { class: 'btn', onclick: () => Lobby.join() }, '加入房間'),
-        soon('新手教學'), h('button', { class: 'btn', onclick: () => Screens.quit() }, '離開遊戲')),
+        h('button', { class: 'btn', onclick: () => Tutorial.start() }, '新手教學'), h('button', { class: 'btn', onclick: () => Screens.quit() }, '離開遊戲')),
       h('div', { class: 'small-btns' },
         h('button', { class: 'btn', onclick: () => Screens.codex() }, '📖 圖鑑'),
         h('button', { class: 'btn', onclick: () => Screens.settings() }, '⚙ 設定'),

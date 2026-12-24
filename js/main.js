@@ -9,6 +9,7 @@ const App = {
   applyCfg() { document.documentElement.style.setProperty('--fs', App.cfg.fs); },
 
   stop() {
+    Tutorial.close();
     const u = $('#upd'); if (u) u.remove();
     if (UI.g) { clearTimeout(UI.g._timer); UI.g.aborted = true; }
     UI.g = null; UI.tmode = null; Feed.reset();
@@ -50,4 +51,4 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && UI.tmode) { UI.tmode = null; Table.render(); }
 });
 App.load(); App.applyCfg(); App.fit(); Screens.menu();
-{ const room = new URLSearchParams(location.search).get('room'); if (room) Lobby.join(room); } // 打開邀請連結就直接加入
+{ const room = new URLSearchParams(location.search).get('room'); if (room) Lobby.join(room); else Tutorial.offer(); } // 打開邀請連結就直接加入

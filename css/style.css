@@ -220,3 +220,14 @@ input[type=range] { width: 220px; height: 30px; }
 .dice-one .face { width: 74px; height: 74px; padding: 8px; } .dice-one .face i { width: 14px; height: 14px; }
 .dice-one.bad .face { background: #f3b3aa; border-color: var(--red); } .dice-one.bad small { color: #ff8d80; font-weight: bold; }
 .lose-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+
+/* 新手教學 */
+#tut { position: absolute; inset: 0; z-index: 140; pointer-events: none; }
+.tut-hole { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2000px rgba(0, 0, 0, .5); border: 3px solid var(--gold); }
+.tut-hole.tap { animation: tut-pulse 1s infinite alternate; }
+@keyframes tut-pulse { to { border-color: #fff; outline: 6px solid rgba(242, 193, 78, .35); } }
+.tut-box { position: absolute; width: 330px; background: #fff8e6; color: #2a2418; border-radius: 14px; padding: 12px 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, .6); line-height: 1.6; pointer-events: auto; }
+.tut-box p + p { margin-top: 4px; } .tut-box .btn { margin-top: 8px; }
+.tut-box.shake { animation: tut-shake .3s; } @keyframes tut-shake { 25% { translate: -8px; } 75% { translate: 8px; } }
+.tut-skip { position: absolute; left: 8px; top: 102px; pointer-events: auto; font-size: .9em; }
+.tut-end { max-width: 520px; line-height: 1.7; } .tut-end ul { margin: 8px 0 8px 22px; }

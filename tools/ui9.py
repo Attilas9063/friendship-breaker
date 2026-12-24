@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.chromium.launch(); er=[]
     for nm,w,hh in (('pc',1280,720),('ph',844,390)):
-        x=b.new_context(viewport={'width':w,'height':hh}).new_page(); x.set_default_timeout(8000); x.on('pageerror',lambda e:er.append(str(e))); x.goto('http://localhost:8765/index.html'); x.click('text=單機遊玩'); time.sleep(.2); x.screenshot(path=f'shots/solo_{nm}.png')
+        x=b.new_context(viewport={'width':w,'height':hh}).new_page(); x.set_default_timeout(8000); x.on('pageerror',lambda e:er.append(str(e))); x.goto('http://localhost:8765/index.html'); x.click('text=不用，我很強'); x.click('text=單機遊玩'); time.sleep(.2); x.screenshot(path=f'shots/solo_{nm}.png')
         for t in ('8 人','生存模式','有點屌','關閉','不限時'): x.click(f'.seg .btn:has-text("{t}")')
         print([e for e in x.locator('.set-row label').all_inner_texts()],'選中',x.locator('.seg .btn.on').all_inner_texts())
         x.click('text=開始遊戲'); x.click('.king-pick .pc >> nth=1'); time.sleep(.5)

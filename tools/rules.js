@@ -92,6 +92,6 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   // 洞察
   [g, p] = mk(); sk(p[0], 'insight'); give(p[1], 'peek'); give(p[1], 'rob'); await g.act(0, { type: 'skill', target: 1 }); ok('洞察：只有自己看到全部手牌', seenBy(g, 0).includes('窺探、搶劫') && !seenBy(g, 2).includes('窺探、搶劫'));
   { const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), ver = /VERSION = 'v([\d.]+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8'))[1], q = [...html.matchAll(/(?:src|href)="(?:js|css)[^"]*"/g)].map(m => m[0]);
-    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 13 && q.every(x => x.endsWith(`?v=${ver}"`))); }
+    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 14 && q.every(x => x.endsWith(`?v=${ver}"`))); }
   console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0);
 })();
