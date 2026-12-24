@@ -80,7 +80,7 @@ const Screens = {
     const cards = list => h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: `${c.no} ${c.name}（${N[c.color]}）`, xText: '關閉' }) })));
     const items = list => h('div', { class: 'skill-list' }, list);
     const of = k => all.filter(c => c.color === k);
-    const pages = [[`全部 ${all.length}`, () => cards(all)], ...Object.keys(N).map(k => [`${N[k]} ${of(k).length}`, () => cards(of(k))]),
+    const pages = [[`全部 ${all.length}`, () => cards(all)], ...Object.keys(N).map(k => [`${N[k]} ${of(k).length}`, () => h('div', {}, h('p', { class: 'hint', style: 'margin:0 0 8px' }, COLOR_DESC[k]), cards(of(k)))]),
       ...(C.SKILLS ? [[`國王技能 ${SKILLS.length}`, () => items(SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '（主動）' : '（被動）', h('br'), s.desc)))]] : []),
       [`職業 ${JOBS.length}`, () => h('div', {}, h('p', { class: 'hint', style: 'margin:0 0 8px' }, `在自己的回合點小兵升級，價格 ${C.UPGRADE_BASE}、${C.UPGRADE_BASE + 1}、${C.UPGRADE_BASE + 2}…；同職業最多 ${C.JOB_MAX} 顆；不公開`), items(JOBS.map(j => h('div', {}, h('b', {}, `${j.icon} ${j.name}`), `・${j.active ? '主動' : '被動'}「${j.skill}」`, h('br'), j.desc))))]];
     const show = i => { [...tabs.children].forEach((b, j) => b.classList.toggle('on', i === j)); grid.innerHTML = ''; grid.append(pages[i][1]()); };

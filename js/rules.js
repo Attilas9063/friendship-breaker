@@ -294,7 +294,7 @@ class Game {
         const sk = SKILL[p.skill];
         if (!S.hasKing(p)) return '你的國王不在，不能用國王技能';
         if (sk && sk.once && p.used[p.skill]) return '這個技能本輪已經用過了';
-        if (p.skill === 'berserk') return st.round === 1 ? '第一輪不能攻擊' : p.now && p.now.disarm ? '你被繳械，不能攻擊' : (p.used.berserk || 0) >= C.BERSERK_MAX ? `這回合已經換了 ${C.BERSERK_MAX} 次` : '手上沒有紅色牌';
+        if (p.skill === 'berserk') return st.round === 1 ? '第一輪不能攻擊' : p.now && p.now.disarm ? '你被繳械，不能攻擊' : '手上沒有紅色牌';
         return '這個技能本輪已經用過，或目前沒有合法目標';
       }
       case 'revive': if (p.coins < C.REVIVE_COST) return `金幣不足（需要 ${C.REVIVE_COST}）`; break;
@@ -449,7 +449,7 @@ class Game {
     S.discard(this.st, c);
     return c;
   }
-  // 抵抗：被紅色牌指定時。法師自動擋；抵抗牌、謹慎（沉默還能用淨化）跳視窗問
+  // 抵抗：被紅色牌指定時（黃色、黑色牌不能抵抗）。法師自動擋；抵抗牌、謹慎（沉默還能用淨化）跳視窗問
   async resisted(pid, tid, id) {
     const t = this.P(tid), mg = this.guard(t, 'mage');
     if (mg) { mg.spent = true; this.resistMsg(pid, t, id, '抵抗', '法師幫你抵抗了這張牌'); return true; }

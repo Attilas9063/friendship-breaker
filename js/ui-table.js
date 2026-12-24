@@ -12,7 +12,7 @@ function h(tag, attrs, ...kids) {
 const $ = s => document.querySelector(s);
 
 const Cards = {
-  byColor: (a, b) => (k => k.indexOf(a.color) - k.indexOf(b.color))(Object.keys(COLORS)) || a.no - b.no, // 藍、紅、綠、黑，同色照編號（圖鑑、商店共用）
+  byColor: (a, b) => (k => k.indexOf(a.color) - k.indexOf(b.color))(Object.keys(COLORS)) || a.no - b.no, // 藍、紅、黃、綠、黑，同色照編號（圖鑑、商店共用）
   el(id, o = {}) {
     const d = CARD[id];
     const price = d.noShop ? '不販售' : '💰' + (o.price ?? d.price);

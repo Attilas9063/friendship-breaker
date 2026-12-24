@@ -46,9 +46,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 
 /* 卡牌 */
 .card { width: 104px; height: 148px; border-radius: 10px; border: 4px solid #888; background: #f4efe3; color: #222; display: flex; flex-direction: column; position: relative; overflow: hidden; flex: none; box-shadow: 0 3px 8px rgba(0, 0, 0, .5); }
-.card.blue { border-color: var(--blue); } .card.red { border-color: var(--red); } .card.green { border-color: var(--green); } .card.black { border-color: #17171c; background: #d9d4e3; }
+.card.blue { border-color: var(--blue); } .card.red { border-color: var(--red); } .card.green { border-color: var(--green); } .card.yellow { border-color: #e0a91b; } .card.black { border-color: #17171c; background: #d9d4e3; }
 .card .hd { font-weight: bold; text-align: left; padding-left: 6px !important; font-size: 15px; padding: 3px 0; color: #fff; }
-.card.blue .hd { background: var(--blue); } .card.red .hd { background: var(--red); } .card.green .hd { background: var(--green); } .card.black .hd { background: #17171c; color: var(--gold); }
+.card.blue .hd { background: var(--blue); } .card.red .hd { background: var(--red); } .card.green .hd { background: var(--green); } .card.yellow .hd { background: #e0a91b; color: #2b2100; } .card.black .hd { background: #17171c; color: var(--gold); }
 .card .art { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 48px; }
 .card .txt { flex: 1; padding: 6px; font-size: 12px; line-height: 1.45; display: flex; align-items: center; }
 .card .ft { text-align: center; font-size: 13px; padding: 2px 0; background: rgba(0, 0, 0, .08); }

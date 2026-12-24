@@ -256,9 +256,8 @@ const AI = {
       }
       case 'trick': {
         const ld = AI.leader(v), foe = ld !== null && ld !== pid ? ld : tgt;
-        for (const as of ['disarm', 'silence', 'steal', 'intel', 'reveal']) {
+        for (const as of ['disarm', 'silence', 'sabotage', 'limit', 'steal']) {
           if (foe === null) break;
-          if (as === 'reveal') { const pcs = v.players[foe].pieces.map((s, i) => (s !== 'empty' ? i : -1)).filter(i => i >= 0); if (pcs.length && (x = tryA({ type: 'skill', as, target: foe, slot: S.pick(pcs) }))) return x; continue; }
           if ((x = tryA({ type: 'skill', as, target: foe }))) return x;
         }
         break;
@@ -377,7 +376,7 @@ const AI = {
       }
       case 'swapSkill': return S.pick(req.options);
       case 'resist': { // 抵抗：擋傷害大的紅牌；每輪都有的謹慎先用
-        const bad = ['convert', 'sabotage', 'silence', 'disarm', 'wanted', 'virus', 'steal', 'limit', 'shuffle', 'reveal'];
+        const bad = ['convert', 'sabotage', 'silence', 'disarm', 'virus', 'steal', 'limit'];
         if (req.card === 'rob' && v.players[pid].coins >= 3) bad.push('rob');
         if (L === 0 || bad.includes(req.card)) { const c = req.options.find(c => c.virtual) || req.options[0]; return c ? c.uid : null; }
         return null;

@@ -10,7 +10,7 @@ const C = {
   TURN_TIME: 60, COIN_CARD: 5, // TURN_TIME：預設思考時間，開局可改（0＝不限時）
 };
 
-// color: blue 回應 / red 主動影響他人 / green 主動不影響他人 / black 特別強的牌（規劃書 v2.20 第 21 節）
+// color: blue 回應 / red 直接傷害他人（可以抵抗）/ yellow 影響他人但不直接傷害（不能抵抗）/ green 主動不影響他人 / black 特別強的牌（規劃書 v2.20 第 21 節）
 // target: none 無目標 | ownGuard 自己的小兵 | anySlot 他人有棋子的位置 | handPlayer 有手牌的他人 | player 其他玩家 | slotNo 號位 | respond 只能回應
 //         standGuard 替身的小兵 | duelPlayer 決鬥的對手| roulette 死亡輪盤| convertSlot 策反（2 顆以上的他人棋子）
 // noShop：商店不賣（noSale 另外表示不能出售）
@@ -23,29 +23,29 @@ const CARDS = [
   { id: 'curtain', no: '104', name: '黑幕', color: 'green', price: 3, weight: 3, target: 'none', desc: '到你的下回合之前，所有人窺探你都只看到全黑，揭露也是所有人看到全黑。' },
   { id: 'coin', no: '301', name: '金幣', color: 'green', price: 0, weight: 3, target: 'none', noSale: true, noShop: true, desc: '獲得 5 金幣。' },
   { id: 'peek', no: '302', name: '窺探', color: 'green', price: 3, weight: 3, target: 'anySlot', desc: '偷看一個位置，只有你知道。' },
-  { id: 'reveal', no: '201', name: '揭露', color: 'red', price: 3, weight: 2, target: 'anySlot', desc: '公開一個位置，所有人都看到。' },
+  { id: 'reveal', no: '501', name: '揭露', color: 'yellow', price: 3, weight: 2, target: 'anySlot', desc: '公開一個位置，所有人都看到。' },
   { id: 'swap', no: '303', name: '換位', color: 'green', price: 3, weight: 3, target: 'ownGuard', desc: '自己的國王與一顆小兵互換位置。' },
   { id: 'steal', no: '202', name: '奪取', color: 'red', price: 3, weight: 2, target: 'handPlayer', desc: '隨機拿走目標的一張手牌。' },
-  { id: 'truce', no: '203', name: '停戰', color: 'red', price: 3, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。' },
+  { id: 'truce', no: '502', name: '停戰', color: 'yellow', price: 3, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。' },
   { id: 'scatter', no: '204', name: '散射', color: 'red', price: 5, weight: 1, target: 'slotNo', desc: '攻擊所有對手的同一個號位，每人各自防禦。算 1 次攻擊。' },
-  { id: 'wind', no: '205', name: '大風吹', color: 'red', price: 6, weight: 1, target: 'none', desc: '所有玩家把手上全部的牌，傳給順時針的下一個人。' },
-  { id: 'resist', no: '108', name: '抵抗', color: 'blue', price: 4, weight: 2, target: 'respond', desc: '被紅色功能牌指定時打出，擋下這次效果（不能擋攻擊）。' },
+  { id: 'wind', no: '503', name: '大風吹', color: 'yellow', price: 6, weight: 1, target: 'none', desc: '所有玩家把手上全部的牌，傳給順時針的下一個人。' },
+  { id: 'resist', no: '108', name: '抵抗', color: 'blue', price: 4, weight: 2, target: 'respond', desc: '別人對你用紅色牌時打出，擋下這張牌。黃色牌、黑色牌和攻擊都不能擋。' },
   { id: 'purify', no: '109', name: '淨化', color: 'blue', price: 5, weight: 1, target: 'purify', desc: '消除自己所有的負面效果（繳械、限制、沉默）。在自己的回合使用；被別人用沉默時，可以直接打出擋下。' },
   { id: 'release', no: '110', name: '解除', color: 'blue', price: 5, weight: 1, target: 'release', desc: '在自己的回合使用：全場的通緝和嘲諷立刻取消。' },
-  { id: 'bounty', no: '214', name: '懸賞', color: 'red', price: 2, weight: 1, target: 'bounty', desc: '自己輸入金額；第一個打掉目標任一顆棋子的人拿走賞金；到你的下回合還沒人拿就退還。' },
-  { id: 'investigate', no: '220', name: '調查', color: 'red', price: 5, weight: 1, target: 'other', desc: '偷看目標的國王技能。' },
+  { id: 'bounty', no: '505', name: '懸賞', color: 'yellow', price: 2, weight: 1, target: 'bounty', desc: '自己輸入金額；第一個打掉目標任一顆棋子的人拿走賞金；到你的下回合還沒人拿就退還。' },
+  { id: 'investigate', no: '508', name: '調查', color: 'yellow', price: 5, weight: 1, target: 'other', desc: '偷看目標的國王技能。' },
   { id: 'disarm', no: '206', name: '繳械', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能攻擊。' },
   { id: 'limit', no: '207', name: '限制', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合跳過抽牌階段（受擊補償照常）。' },
   { id: 'silence', no: '208', name: '沉默', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能使用功能牌。' },
-  { id: 'taunt', no: '209', name: '嘲諷', color: 'red', price: 5, weight: 1, target: 'none', desc: '到你的下回合之前，其他人只能攻擊你（和通緝同時存在時，後打出的優先）。' },
-  { id: 'wanted', no: '217', name: '通緝', color: 'red', price: 5, weight: 1, target: 'other', desc: '到你的下回合之前，其他人只能攻擊目標玩家（和嘲諷同時存在時，後打出的優先）。' },
+  { id: 'taunt', no: '510', name: '嘲諷', color: 'yellow', price: 5, weight: 1, target: 'none', desc: '到你的下回合之前，其他人只能攻擊你（和通緝同時存在時，後打出的優先）。' },
+  { id: 'wanted', no: '507', name: '通緝', color: 'yellow', price: 5, weight: 1, target: 'other', desc: '到你的下回合之前，其他人只能攻擊目標玩家（和嘲諷同時存在時，後打出的優先）。' },
   { id: 'sabotage', no: '210', name: '破壞', color: 'red', price: 5, weight: 1, target: 'handPlayer', desc: '目標從自己的手牌中選 2 張棄掉（不到 2 張就全棄）。' },
   { id: 'virus', no: '211', name: '洗牌', color: 'red', price: 3, weight: 1, target: 'handPlayer', desc: '目標棄掉全部手牌，再從公共牌區抽回同樣張數。' },
   { id: 'rob', no: '212', name: '搶劫', color: 'red', price: 6, weight: 1, target: 'other', noShop: true, desc: '拿走目標的全部金幣。商店不賣，只能抽到。' },
-  { id: 'tax', no: '213', name: '稅收', color: 'red', price: 0, weight: 1, target: 'none', noShop: true, desc: '其他玩家每人給你 1 金幣。商店不賣；賣價＝玩家數 -1。' },
+  { id: 'tax', no: '504', name: '稅收', color: 'yellow', price: 0, weight: 1, target: 'none', noShop: true, desc: '其他玩家每人給你 1 金幣。商店不賣；賣價＝玩家數 -1。' },
   { id: 'divide', no: '215', name: '離間', color: 'red', price: 5, weight: 1, target: 'allied', desc: '強制解除兩名其他玩家的盟約。' },
-  { id: 'shuffle', no: '216', name: '亂序', color: 'red', price: 2, weight: 1, target: 'shufflePlayer', desc: '把目標的所有棋子隨機重新排列，大家對他的情報全部失效。' },
-  { id: 'intel', no: '221', name: '情報', color: 'red', price: 5, weight: 1, target: 'handPlayer', desc: '觀看目標玩家的所有手牌。' },
+  { id: 'shuffle', no: '506', name: '亂序', color: 'yellow', price: 2, weight: 1, target: 'shufflePlayer', desc: '把目標的所有棋子隨機重新排列，大家對他的情報全部失效。' },
+  { id: 'intel', no: '509', name: '情報', color: 'yellow', price: 5, weight: 1, target: 'handPlayer', desc: '觀看目標玩家的所有手牌。' },
   { id: 'decoy', no: '305', name: '誘餌', color: 'green', price: 3, weight: 1, target: 'decoyGuard', desc: '偷偷指定自己的一顆小兵：下次有棋子確定要被打掉時，改由這顆頂替倒下。' },
   { id: 'replace', no: '306', name: '替換', color: 'green', price: 2, weight: 2, target: 'none', desc: '丟掉任意張手牌，從公共牌區抽回同樣張數。' },
   // 黑色牌：特別強的牌。整副固定 total 張（不隨人數變多），不能擋、不能複製
@@ -53,7 +53,14 @@ const CARDS = [
   { id: 'roulette', no: '402', name: '死亡輪盤', color: 'black', price: 10, weight: 0, total: 2, target: 'roulette', desc: '所有人各骰一顆骰子，點數比你小的人各失去一顆棋子（自己選），盟友也算。不能擋，不算攻擊次數，第一輪不能用。' },
 ];
 const copyable = c => c.color !== 'black' && !C.NO_COPY.includes(c.id); // 工人可以複製：黑色牌、金幣、稅收、搶劫除外
-const COLORS = { blue: '藍色', red: '紅色', green: '綠色', black: '黑色' }; // 圖鑑、商店的排列順序
+const COLORS = { blue: '藍色', red: '紅色', yellow: '黃色', green: '綠色', black: '黑色' }; // 圖鑑、商店的排列順序
+const COLOR_DESC = {
+  blue: '防守用。別人對你行動時才能打出（淨化、解除在自己的回合用）。',
+  red: '直接傷害別人。可以用「抵抗」擋；散射算攻擊，用「護盾」擋。',
+  yellow: '會影響別人，但不直接傷害人。抵抗、法師、謹慎都不能擋。',
+  green: '只影響自己，或偷看情報。',
+  black: '特別強的牌。任何方法都不能擋，整副各只有 2 張。',
+};
 const CARD = Object.fromEntries(CARDS.map(c => [c.id, c]));
 
 // 國王技能（都是國王存活時才有效）。active：有勾勾叉叉的主動技能；passive：只顯示說明
@@ -64,10 +71,10 @@ const SKILLS = [
   { id: 'puppet', name: '魁儡', active: true, once: 'round', desc: '每輪一次：國王選一種職業來當，效果立刻生效，到自己的下回合為止。' },
   { id: 'rally', name: '號召', active: false, desc: '每輪輪到自己時，自動招募一顆小兵（滿 10 顆就不再招募）。' },
   { id: 'insight', name: '洞察', active: true, once: 'round', target: 'handPlayer', desc: '每輪一次：看目標玩家的全部手牌。' },
-  { id: 'caution', name: '謹慎', active: false, desc: '每輪一次：可以擋下一張指定你的紅色牌，或擋下散射（大風吹、稅收、嘲諷不能擋）。對方只會看到被「抵抗」或「護盾」擋下，不會知道是謹慎。' },
-  { id: 'trick', name: '狡詐', active: true, once: 'round', desc: '每輪一次：當成任一張紅色牌使用（從清單直接選效果，搶劫除外）。' },
+  { id: 'caution', name: '謹慎', active: false, desc: '每輪一次：可以擋下一張對你使用的紅色牌，或擋下散射。對方只會看到「抵抗」或「護盾」，不會知道是謹慎。' },
+  { id: 'trick', name: '狡詐', active: true, once: 'round', desc: '每輪一次：當成任一張紅色牌使用，搶劫除外（黃色牌不行）。' },
   { id: 'tank', name: '坦克', active: true, once: 'round', desc: '每輪一次：公開自己國王的位置，獲得 3 次護盾；到你的下回合之前，所有對你的攻擊都強制改打國王。' },
-  { id: 'berserk', name: '戰鬥爽', active: true, desc: '在自己的回合棄掉一張紅色牌，換一次攻擊；每回合最多 3 次。' },
+  { id: 'berserk', name: '戰鬥爽', active: true, desc: '在自己的回合棄掉一張紅色牌，換一次攻擊，次數不限。' },
 ];
 const SKILL = Object.fromEntries(SKILLS.map(s => [s.id, s]));
 
@@ -76,13 +83,13 @@ const JOBS = [
   { id: 'shieldman', name: '盾兵', icon: '🛡️', brief: '每輪自動擋 1 次攻擊', skill: '護盾', desc: '每輪一次：自動幫自己任一顆棋子擋下一次攻擊。' },
   { id: 'warrior', name: '戰士', icon: '⚔️', brief: '每輪攻擊次數 +1', skill: '攻擊', desc: '每輪攻擊次數 +1。' },
   { id: 'priest', name: '祭司', icon: '😇', brief: '每輪復活 1 顆陣亡棋子', skill: '復活', active: true, desc: '每輪一次：按「復活」，從陣亡的棋子中選一顆免費復活（包含國王），保留原本的職業。' },
-  { id: 'mage', name: '法師', icon: '🧙', brief: '每輪自動抵抗 1 張紅牌', skill: '抵抗', desc: '每輪一次：自動抵抗一張指定你的紅色牌。' },
+  { id: 'mage', name: '法師', icon: '🧙', brief: '每輪自動抵抗 1 張紅牌', skill: '抵抗', desc: '每輪一次：自動抵抗一張對你使用的紅色牌。' },
   { id: 'thief', name: '盜賊', icon: '🥷', brief: '每輪多抽 1 張牌', skill: '盜寶', desc: '每輪多抽 1 張牌。' },
   { id: 'clerk', name: '雇員', icon: '💼', brief: '每輪金幣 +2', skill: '賺錢', desc: '每輪金幣 +2。' },
   { id: 'worker', name: '工人', icon: '🔧', brief: '每輪複製 1 張手牌', skill: '複製', active: true, desc: '每輪一次：複製自己手上一張標有「可複製」的牌；複製品用完就消滅，不能出售。' },
 ];
 const JOB = Object.fromEntries(JOBS.map(j => [j.id, j]));
-C.UPGRADE_BASE = 5; C.BERSERK_MAX = 3; C.JOB_MAX = 2; C.TANK_SHIELDS = 3; C.ROUNDS_PER_PLAYER = 10; // 輪數上限＝開局人數 × 10，到了直接結束
+C.UPGRADE_BASE = 5; C.BERSERK_MAX = Infinity; C.JOB_MAX = 2; C.TANK_SHIELDS = 3; C.ROUNDS_PER_PLAYER = 10; // 輪數上限＝開局人數 × 10，到了直接結束
 // D3 生存模式：幽靈技能（每輪各一次，純外觀）
 const SKINS = [['dog', '🐶', '狗'], ['cat', '🐱', '貓'], ['rabbit', '🐰', '兔子'], ['pig', '🐷', '豬'], ['ghost', '👻', '鬼魂']];
 const TRASH = [['poop', '💩', '大便'], ['egg', '🥚', '雞蛋'], ['trash', '🗑', '垃圾']];
@@ -95,8 +102,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.7';
+const VERSION = 'v2.8';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.8', body: '紅色牌拆成紅、黃兩種：紅色直接傷害別人，可以抵抗；黃色只影響別人，不能抵抗。黃色有揭露、停戰、大風吹、稅收、懸賞、亂序、通緝、調查、情報、嘲諷。狡詐只能當紅色牌用；戰鬥爽只能棄紅色牌，但不再限制 3 次。' },
   { date: '2026-12-25', title: 'v2.7', body: '新手教學上線：一場約 3～5 分鐘的小對局，邊玩邊學。第一次打開遊戲會問要不要玩，隨時可以跳過。' },
   { date: '2026-12-25', title: 'v2.6', body: '單機遊玩可以選人數（4～8 人）。' },
   { date: '2026-12-25', title: 'v2.5', body: '單機遊玩改成一頁設定：模式、AI 難度、顯示速度、國王技能、思考時間，選好直接開始。' },

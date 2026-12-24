@@ -63,6 +63,17 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     [g, p] = mk(); c = give(p[0], 'roulette'); g.st.round = 1; ok('死亡輪盤：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; g.st.alliances.push({ a: 0, b: 1 }); dice(g, [4, 1, 4, 3], { 1: [2], 3: [4] });
     await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數，不補抽', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2 && !p[1].hand.length && !p[3].hand.length);
     [g, p] = mk(); p[1].pieces = [{ king: true }]; p[2].pieces = [{ king: true }]; dice(g, [6, 1, 1, 1]); try { await g.roulette(0); } catch (e) {} ok('死亡輪盤：同時淘汰，擊殺全部算完才結束', g.st.over && p[0].kills === 3); }
+  // 紅、黃分開
+  { const Y = ['reveal', 'truce', 'wind', 'tax', 'bounty', 'shuffle', 'wanted', 'investigate', 'intel', 'taunt'], CD = vm.runInContext('CARDS', ctx), w = k => CD.filter(c => c.color === k).reduce((a, c) => a + c.weight, 0);
+    ok('黃色 10 種、每人份 藍17 紅10 黃12 綠17', CD.filter(c => c.color === 'yellow').map(c => c.id).sort().join() === Y.slice().sort().join() && ['blue', 'red', 'yellow', 'green'].map(w).join() === '17,10,12,17');
+    ok('編號不重複', new Set(CD.map(c => c.no)).size === CD.length);
+    [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; p[1].skill = 'caution'; g.st.skillsOn = true; let asked = 0; g.ask = async (t, q) => { if (q.kind === 'resist') asked++; return q.options?.[0]?.uid; };
+    await g.resolve(0, 'wanted', { target: 1 }); await g.resolve(0, 'truce', { target: 1 }); await g.resolve(0, 'reveal', { target: 1, slot: 0 }); await g.resolve(0, 'bounty', { target: 1, amount: 2 });
+    ok('黃色牌：抵抗、法師、謹慎都不能擋', !asked && g.st.taunts.length === 1 && g.st.truces.length === 1 && g.st.marks.length === 1 && g.st.bounties.length === 1 && p[1].hand.length === 1 && !p[1].pieces[2].spent);
+    await g.resolve(0, 'disarm', { target: 1 }); ok('紅色牌：法師照樣自動抵抗', !p[1].fx.disarm && p[1].pieces[2].spent);
+    ok('狡詐只能當紅色牌，搶劫除外', g.trickCards().slice().sort().join() === ['disarm', 'divide', 'limit', 'sabotage', 'scatter', 'silence', 'steal', 'virus'].join());
+    [g, p] = mk(); g.st.skillsOn = true; p[0].skill = 'berserk'; p[0].attacksLeft = 0; give(p[0], 'intel'); ok('戰鬥爽：黃色牌不能棄', !g.skillTargets(0).length);
+    for (let i = 0; i < 5; i++) { c = give(p[0], 'steal'); await g.act(0, { type: 'skill', uid: c.uid }); } ok('戰鬥爽：棄 5 張紅色牌換 5 次', p[0].attacksLeft === 5 && p[0].hand.length === 1); }
   // 誘餌
   [g, p] = mk(); p[1].pieces[3].decoy = true; await g.attack(0, 1, 0, 0); ok('誘餌：國王被打時由誘餌頂替，攻擊者 +1', S.hasKing(p[1]) && !p[1].pieces[3] && p[0].kills === 1);
   [g, p] = mk(); p[1].pieces[3].decoy = true; give(p[1], 'shield'); g.ask = async (t, q) => q.kind === 'defend' ? { uid: q.cards[0].uid } : null; await g.attack(0, 1, 0, 0); ok('誘餌：被擋下時不會用掉', p[1].pieces[3]?.decoy && S.alive(p[1]) === 5);
