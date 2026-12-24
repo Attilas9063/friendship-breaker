@@ -36,7 +36,7 @@ const Screens = {
         h('button', { class: 'btn', onclick: () => Screens.settings() }, '⚙ 設定'),
         h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'))));
   },
-  // 單機設定：和房間同一套選項，固定 4 人局（想跟更多 AI 玩就開房間）
+  // 單機設定：和房間同一套選項
   solo() {
     const cfg = App.cfg, set = (k, v) => { cfg[k] = v; App.save(); Screens.solo(); };
     const seg = (k, opts) => h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { class: `btn ${cfg[k] === v ? 'on' : ''}`, onclick: () => set(k, v) }, t)));
@@ -44,7 +44,7 @@ const Screens = {
     $('#screen').append(h('div', { class: 'menu room' }, h('h2', {}, '單機遊玩'),
       h('div', { class: 'room-set' }, Lobby.rows(seg)),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => App.start(cfg.level) }, '開始遊戲'), h('button', { class: 'btn', onclick: () => Screens.menu() }, '返回')),
-      h('div', { class: 'hint' }, '你對 3 個 AI。想跟更多 AI 玩，可以創建房間，自己一個人也能開始。')));
+      h('div', { class: 'hint' }, `你對 ${cfg.size - 1} 個 AI。`)));
   },
   // 開局選國王位置（單機不限時）
   pickKing() {

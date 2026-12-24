@@ -29,7 +29,7 @@ const App = {
       flash: (pid, s) => live() && Table.flash(pid, s),
       fx: ev => live() && UI.fx(ev),
     };
-    g = new Game({ names: ['你', ...AI_NAMES.slice(0, 3)], humanIndex: 0, aiLevel: level, skills: App.cfg.skills, mode: App.cfg.mode || 'elim', turnTime: App.cfg.turnTime, io });
+    g = new Game({ names: ['你', ...AI_NAMES.slice(0, App.cfg.size - 1)], humanIndex: 0, aiLevel: level, skills: App.cfg.skills, mode: App.cfg.mode || 'elim', turnTime: App.cfg.turnTime, io });
     UI.turnTime = App.cfg.turnTime;
     UI.g = g; UI.me = g.st.players.find(p => p.human).id;
     Table.render();
