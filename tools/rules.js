@@ -38,7 +38,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   [g, p] = mk(); give(p[0], 'coin'); give(p[0], 'peek'); give(p[2], 'steal'); await g.wind(); ok('大風吹：全部手牌傳給順時針下一個人', p.map(x => x.hand.length).join() === '0,2,0,1');
   // 國王技能
   g = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }); ids = S.deckCards(true).map(c => c.id); p = g.st.players;
-  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 35 種牌、沒有招募卡、每人權重 56', ids.length === 35 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 56); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
+  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 35 種牌、沒有招募卡、每人權重 54', ids.length === 35 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 54); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
   g.st.turn = 0; p[0].coins = 10; const free = g.freeSkills(); let seen; g.ask = async (t, q) => (seen = q.options)[0]; await g.act(0, { type: 'swapSkill' }); ok('換技能 10 元，8 人局給 2 種', free.length === 2 && seen.length === 2 && p[0].skill === seen[0] && p[0].coins === 0);
   [g, p] = mk(); g = new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }); p = g.st.players; g.st.turn = 0; p[0].coins = 10; g.ask = async (t, q) => (seen = q.options)[1]; await g.act(0, { type: 'swapSkill' }); ok('4 人局 3 選 1', seen.length === 3 && p[0].skill === seen[1]);
   p[0].coins = 10; p[0].pieces[S.kingSlot(p[0])] = null; ok('國王不在不能換', !g.legal(0, { type: 'swapSkill' }));
@@ -51,7 +51,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   { const dice = (g, seq, picks = {}) => { g.roll = async ids => Object.fromEntries(ids.map(i => [i, seq.shift()])); g.ask = async (t, q) => (q.kind === 'lose' ? picks[t] : null); };
     const n4 = new G({ names: ['A','B','C','D'], humans: [], io: {} }).st, n8 = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }).st;
     const all = st => st.deck.concat(...st.players.map(p => p.hand)), cnt = (st, id) => all(st).filter(c => c.id === id).length;
-    ok('4 人 228 張、8 人 452 張，黑色牌各固定 2 張', all(n4).length === 228 && all(n8).length === 452 && [n4, n8].every(s => cnt(s, 'duel') === 2 && cnt(s, 'roulette') === 2));
+    ok('4 人 220 張、8 人 436 張，黑色牌各固定 2 張', all(n4).length === 220 && all(n8).length === 436 && [n4, n8].every(s => cnt(s, 'duel') === 2 && cnt(s, 'roulette') === 2));
     [g, p] = mk(); ok('黑色牌：商店 10 金幣、賣 9、狡詐不能用', ['duel', 'roulette'].every(x => g.price(0, x) === 10 && g.sellPrice({ id: x }) === 9 && !g.trickCards().includes(x)));
     p[0].pieces[1].job = 'worker'; ok('黑色牌不能複製', ['duel', 'roulette'].every(x => !g.legal(0, { type: 'copy', uid: give(p[0], x).uid })));
     [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; dice(g, [3, 3, 5, 2], { 1: [1, 3, 4] }); c = give(p[0], 'duel'); await g.act(0, { type: 'play', uid: c.uid, target: 1 });
@@ -65,7 +65,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     [g, p] = mk(); p[1].pieces = [{ king: true }]; p[2].pieces = [{ king: true }]; dice(g, [6, 1, 1, 1]); try { await g.roulette(0); } catch (e) {} ok('死亡輪盤：同時淘汰，擊殺全部算完才結束', g.st.over && p[0].kills === 3); }
   // 紅、黃分開
   { const Y = ['reveal', 'truce', 'wind', 'tax', 'bounty', 'shuffle', 'wanted', 'investigate', 'intel', 'taunt'], CD = vm.runInContext('CARDS', ctx), w = k => CD.filter(c => c.color === k).reduce((a, c) => a + c.weight, 0);
-    ok('黃色 10 種、每人份 藍17 紅10 黃12 綠17', CD.filter(c => c.color === 'yellow').map(c => c.id).sort().join() === Y.slice().sort().join() && ['blue', 'red', 'yellow', 'green'].map(w).join() === '17,10,12,17');
+    ok('黃色 10 種、每人份 藍15 紅10 黃12 綠17', CD.filter(c => c.color === 'yellow').map(c => c.id).sort().join() === Y.slice().sort().join() && ['blue', 'red', 'yellow', 'green'].map(w).join() === '15,10,12,17');
     ok('編號不重複', new Set(CD.map(c => c.no)).size === CD.length);
     [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; p[1].skill = 'caution'; g.st.skillsOn = true; let asked = 0; g.ask = async (t, q) => { if (q.kind === 'resist') asked++; return q.options?.[0]?.uid; };
     await g.resolve(0, 'wanted', { target: 1 }); await g.resolve(0, 'truce', { target: 1 }); await g.resolve(0, 'reveal', { target: 1, slot: 0 }); await g.resolve(0, 'bounty', { target: 1, amount: 2 });

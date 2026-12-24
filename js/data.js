@@ -15,7 +15,7 @@ const C = {
 //         standGuard 替身的小兵 | duelPlayer 決鬥的對手| roulette 死亡輪盤| convertSlot 策反（2 顆以上的他人棋子）
 // noShop：商店不賣（noSale 另外表示不能出售）
 const CARDS = [
-  { id: 'shield', no: '101', name: '護盾', color: 'blue', price: 4, weight: 7, target: 'respond', desc: '被攻擊時打出，擋下這次攻擊。' },
+  { id: 'shield', no: '101', name: '護盾', color: 'blue', price: 4, weight: 5, target: 'respond', desc: '被攻擊時打出，擋下這次攻擊。' },
   { id: 'disguise', no: '103', name: '偽裝', color: 'blue', price: 2, weight: 2, target: 'respond', desc: '被窺探或揭露時打出，讓對方得到相反的情報。' },
   { id: 'frame', no: '105', name: '嫁禍', color: 'blue', price: 3, weight: 2, target: 'respond', desc: '被攻擊時打出，把攻擊轉到你指定玩家的同號位，對方可以再擋；得分算原攻擊者的。' },
   { id: 'counter', no: '106', name: '反擊', color: 'blue', price: 2, weight: 2, target: 'respond', desc: '被攻擊後打出，免費攻擊攻擊者一次，對方可以擋。' },
@@ -102,8 +102,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.8';
+const VERSION = 'v2.9';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.9', body: '牌庫裡的護盾變少：每人份 7 張改成 5 張。商店照樣 4 金幣，想防守就花錢買。' },
   { date: '2026-12-25', title: 'v2.8', body: '紅色牌拆成紅、黃兩種：紅色直接傷害別人，可以抵抗；黃色只影響別人，不能抵抗。黃色有揭露、停戰、大風吹、稅收、懸賞、亂序、通緝、調查、情報、嘲諷。狡詐只能當紅色牌用；戰鬥爽只能棄紅色牌，但不再限制 3 次。' },
   { date: '2026-12-25', title: 'v2.7', body: '新手教學上線：一場約 3～5 分鐘的小對局，邊玩邊學。第一次打開遊戲會問要不要玩，隨時可以跳過。' },
   { date: '2026-12-25', title: 'v2.6', body: '單機遊玩可以選人數（4～8 人）。' },
