@@ -5,7 +5,7 @@ const AI = {
   rnd(p) { return Math.random() < p; },
   val: { shield: 9, double: 6, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 3, disguise: 5, recruit: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1,
     resist: 6, convert: 5, rob: 5, duel: 4, wanted: 4, disarm: 4, sabotage: 4, bounty: 3, tax: 3, silence: 3, virus: 3, decoy: 3, intel: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, replace: 2, investigate: 1 },
-  JOB_PICK: ['warrior', 'shieldman', 'mage', 'priest'],
+  JOB_PICK: ['warrior', 'shieldman', 'mage', 'priest', 'thief', 'clerk', 'worker'],
 
   // ---------- 記憶 ----------
   observe(g, pid, info) {
@@ -67,6 +67,9 @@ const AI = {
     const playable = id => { const c = has(id); return c ? { c, t: g.cardTargets(pid, c.uid) } : null; };
     let x;
 
+    // 淨化、解除
+    if ((x = playable('purify')) && x.t.length) return { type: 'play', uid: x.c.uid };
+    if (L >= 1 && v.taunts.some(t => t.by !== pid && t.target === pid) && (x = playable('release')) && x.t.length) return { type: 'play', uid: x.c.uid };
     // 金幣
     if ((x = playable('coin'))) return { type: 'play', uid: x.c.uid };
     // 手牌太多就賣掉用不到的牌（每回合最多 2 張）
@@ -89,7 +92,7 @@ const AI = {
       if (cnt('shield') < (L >= 3 ? 2 : 1)) want.push('shield');
       if (L >= 2 && !has('peek') && me.coins >= 9) want.push('peek');
       if (L >= 3 && !has('double') && !me.stands.length && me.coins >= 12) want.push('double');
-      if (L >= 3 && v.full && !has('resist') && me.coins >= 10) want.push('resist');
+      if (L >= 3 && !has('resist') && me.coins >= 10) want.push('resist');
       if (L >= 4 && me.coins >= 14 && !has('peek')) want.push('peek'); // 有錢就買進攻牌
       if (L >= 4 && me.coins >= 14 && me.attacksLeft > 0 && !has('scatter')) want.push('scatter');
       if (L >= 4 && me.coins >= 14 && !has('steal')) want.push('steal');
@@ -105,15 +108,22 @@ const AI = {
       const pr = g.upgradePrice(pid), keep = L >= 4 ? 2 : L >= 2 ? 4 : 6;
       if (plain.length && me.coins - pr >= keep && (L >= 2 || AI.rnd(0.4))) {
         const owned = id => me.jobs.filter(j => j === id).length, ok = AI.JOB_PICK.filter(j => owned(j) < C.JOB_MAX);
-        const job = !ok.length ? 'thief' : L >= 4 ? ok.sort((a, b) => owned(a) - owned(b))[0] : AI.rnd(0.1) ? 'thief' : S.pick(ok);
+        const job = L >= 4 ? S.pick(ok.filter(j => owned(j) === Math.min(...ok.map(owned)))) : S.pick(ok);
         if ((x = tryA({ type: 'upgrade', slot: S.pick(plain), job }))) { m.upg = true; return x; }
       }
     }
-    // 盜賊：把最有價值、這回合會打出的牌標成免費
-    if (L >= 1 && me.jobs.includes('thief')) {
-      const c = hand.filter(c => !c.free && c.id !== 'coin' && g.cardTargets(pid, c.uid).length).sort((a, b) => (AI.val[b.id] || 0) - (AI.val[a.id] || 0))[0];
-      if (c && (x = tryA({ type: 'thief', uid: c.uid }))) return x;
+    // 祭司：國王死了先救國王，再救有職業的
+    if (L >= 1 && me.jobs.includes('priest') && me.grave.length) {
+      const hk = me.pieces.includes('king'), w = x => (x.king && !hk ? 2 : x.job ? 1 : 0), i = me.grave.map((x, j) => j).sort((a, b) => w(me.grave[b]) - w(me.grave[a]))[0];
+      if ((x = tryA({ type: 'raise', i }))) return x;
     }
+    // 工人：複製最有用的牌（護盾優先）
+    if (L >= 1 && me.jobs.includes('worker')) {
+      const c = hand.filter(c => copyable(CARD[c.id])).sort((a, b) => (AI.val[b.id] || 0) - (AI.val[a.id] || 0))[0];
+      if (c && (x = tryA({ type: 'copy', uid: c.uid }))) return x;
+    }
+    // 錢很多時換國王技能
+    if (L >= 2 && me.coins >= C.SWAP_SKILL + 8 && AI.rnd(0.1) && (x = tryA({ type: 'swapSkill' }))) return x;
     // 招募：牌庫抽到的招募卡免費；招募按鈕價格＝手下數 +1
     if (L >= 1 && (x = playable('recruit')) && x.t.length) return { type: 'play', uid: x.c.uid };
     if (L >= 2 && (me.alive <= 2 || (L >= 4 && g.recruitPrice(pid) <= Math.max(3, me.coins - 6))) && (x = tryA({ type: 'recruit' }))) return x;
@@ -152,7 +162,7 @@ const AI = {
         if (best !== null) return { type: 'play', uid: x.c.uid, slot: best };
       }
       if ((L < 3 || me.alive <= 3) && m.lastAttacker !== null && m.lastAttacker !== tgt && (x = playable('truce')) && (x = tryA({ type: 'play', uid: x.c.uid, target: m.lastAttacker }))) { m.lastAttacker = null; return x; }
-      if (hand.length >= 5 && AI.rnd(0.3) && (x = playable('wind')) && x.t.length) return { type: 'play', uid: x.c.uid };
+      { const al = v.players.filter(p => !p.out), pv = al[(al.findIndex(p => p.id === pid) + al.length - 1) % al.length]; if (pv.handCount >= hand.length + 1 && (x = playable('wind')) && x.t.length) return { type: 'play', uid: x.c.uid }; } // 上一家的牌比我多才吹
     }
     // 擴充牌
     if (L >= 1 && (x = AI.expansion(g, pid, v, L, m, tgt, hand, playable, tryA))) return x;
@@ -239,12 +249,16 @@ const AI = {
       }
       case 'trick': {
         const ld = AI.leader(v), foe = ld !== null && ld !== pid ? ld : tgt;
-        for (const as of ['rob', 'disarm', 'silence', 'steal', 'intel', 'reveal']) {
+        for (const as of ['disarm', 'silence', 'steal', 'intel', 'reveal']) {
           if (foe === null) break;
           if (as === 'reveal') { const pcs = v.players[foe].pieces.map((s, i) => (s !== 'empty' ? i : -1)).filter(i => i >= 0); if (pcs.length && (x = tryA({ type: 'skill', as, target: foe, slot: S.pick(pcs) }))) return x; continue; }
           if ((x = tryA({ type: 'skill', as, target: foe }))) return x;
         }
         break;
+      }
+      case 'puppet': { // 有目標就當戰士多打一次，否則當盾兵；國王死了的陣亡棋子多就當祭司
+        const job = L < 2 ? S.pick(JOBS).id : me.grave.length ? 'priest' : tgt !== null && g.st.round > 1 ? S.pick(['warrior', 'shieldman']) : 'shieldman';
+        return tryA({ type: 'skill', job });
       }
       case 'insight': if (L >= 2 && tgt !== null && (x = tryA({ type: 'skill', target: tgt }))) return x; break;
     }
@@ -350,25 +364,21 @@ const AI = {
         if (m.grudge[req.from]) return false;
         return AI.leader(v) !== req.from;
       }
-      case 'pass': {
-        const h = v.players[pid].hand.slice().sort((a, b) => (AI.val[a.id] || 0) - (AI.val[b.id] || 0));
-        return L === 0 ? S.pick(h).uid : h[0].uid;
-      }
       case 'sabotage': { // 先棄紅、綠牌，保留藍牌
         const h = v.players[pid].hand.slice().sort((a, b) => ((CARD[a.id].color === 'blue') - (CARD[b.id].color === 'blue')) || ((AI.val[a.id] || 0) - (AI.val[b.id] || 0)));
         return h.slice(0, 2).map(c => c.uid);
       }
-      case 'puppet': return S.pick(req.slots);
-      case 'resist': { // 抵抗：擋傷害大的紅牌；真的抵抗牌優先，謹慎留著
+      case 'swapSkill': return S.pick(req.options);
+      case 'resist': { // 抵抗：擋傷害大的紅牌；每輪都有的謹慎先用
         const bad = ['convert', 'duel', 'sabotage', 'silence', 'disarm', 'wanted', 'virus', 'steal', 'limit', 'shuffle', 'reveal'];
-        if (req.card === 'rob' && v.players[pid].coins >= 6) bad.push('rob');
-        if (L === 0 || bad.includes(req.card)) { const c = req.options.find(c => !c.virtual) || req.options[0]; return c ? c.uid : null; }
+        if (req.card === 'rob' && v.players[pid].coins >= 3) bad.push('rob');
+        if (L === 0 || bad.includes(req.card)) { const c = req.options.find(c => c.virtual) || req.options[0]; return c ? c.uid : null; }
         return null;
       }
       case 'duelPick': { // 押買價最高的牌
         const h = v.players[pid].hand;
         if (!h.length) return null;
-        return L === 0 ? S.pick(h).uid : h.slice().sort((a, b) => CARD[b.id].price - CARD[a.id].price)[0].uid;
+        return L === 0 ? S.pick(h).uid : h.slice().sort((a, b) => duelValue(b) - duelValue(a))[0].uid;
       }
     }
     return null;

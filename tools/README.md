@@ -1,15 +1,9 @@
-# 測試工具（不影響網頁版）
+# 測試與打包工具
 
-- `node tools/sim.js <局數> <難度> <完整牌組 1/0>`：不開畫面，AI 互打（`P=8` 指定人數，預設 4），檢查卡住、報錯、牌數守恆。
-  - 難度：fool、dumb、normal、smart、crazy。`USE=1` 列出每種牌的使用次數；`MIX=crazy,smart,smart,smart` 指定各座位難度並統計勝場。
-- `node tools/unit.js`：68 項規則檢查（擴充牌、v0.5.2 修正、D2、D3 生存模式、v0.8.1 招募／升級價格、新棋子保護、第一輪禁止攻擊、輪數上限）。
-- `M=surv`：生存模式；輸出的「輪數到上限」是打滿 10 輪才結束的局數。
-- `WR=1 node tools/sim.js …`：另外列出每個國王技能、每種職業的勝率（平均勝率＝1／人數）。
-- 瀏覽器實測（Playwright）：先在專案根目錄跑 `python3 -m http.server 8765`，再跑 `python3 tools/ui1.py`（單機＋17 種擴充牌）、`ui2.py`（連線版，?local=1 兩個分頁）、`ui3.py`（暫停、思考時間）、`ui7.py`（D3：生存模式、幽靈、結算名次、連線幽靈）、`ui6.py`（D2：升級、盜賊、替身、黑幕、通緝、策反、決鬥、狡詐、戰鬥爽、坦克、抵抗與決鬥的回應視窗）、`ui5.py`（D1：4／8 人弧形座位、對手小卡與放大面板、手機橫拿、8 人連線一局）。截圖存到 shots/。
+- `node tools/rules.js`：現行規則檢查（改規則時一起補）。
+- `node tools/unit.js`：用 v0.8.1 的設定檢查沒改過的舊規則。
+- `node tools/sim.js 局數 難度 1`：AI 互打。難度 fool／dumb／normal／smart／crazy；環境變數 `P=8` 人數、`M=surv` 生存模式、`WR=1` 勝率統計、`SET='{"SKILLS":false}'` 覆寫規則常數、`CUT=id,id` 拿掉某些牌。
+- `python3 tools/ui1.py`～`ui7.py`：瀏覽器實測，先在專案根目錄跑 `python3 -m http.server 8765`；連線用 `?local=1` 開多個分頁。ui1、ui3、ui4、ui6 是舊版面寫的，用之前要先更新。
+- `python3 tools/build.py 輸出.html`：打包成單一 HTML。
 
-## 注意事項
-- 先把訊息時間調快、回合時間調長：`C.TURN_TIME=99999; MSG_MS.fill(40); SPEED_MS.fill(5)`。
-- AI 會跳出防禦、結盟等詢問視窗，測試要自動回答（點「不使用」或第一張牌）。
-- 會開視窗的指令要用 `void Dlg.useCard(...)`，否則 evaluate 會一直等視窗關閉。
-- 背景分頁的 `wait_for_function` 要加 `polling=500`。
-- 每次測試限時 3 分鐘，跑完不管成功失敗都直接回報，不要自己反覆重試。
+規則常數都在 js/data.js 的 `C`。發新版時，`js/data.js` 的 VERSION 和 `index.html` 裡所有 `?v=` 要一起改（rules.js 會檢查），玩家才會自動更新。

@@ -7,8 +7,8 @@ def log(*a): print(*a, flush=True)
 with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={'width':1280,'height':720}); pg.set_default_timeout(10000)
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type=='error' and errs.append(m.text))
-    pg.goto(U); pg.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'fool'}))"); pg.reload()
-    pg.evaluate('C.TURN_TIME=99999; MSG_MS.fill(40); SPEED_MS.fill(5);'); pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click(); pg.locator('.opt-list .btn', has_text='3 個 AI').click(); pg.click('text=完整牌組'); pg.locator('.opt-list .btn', has_text='淘汰模式').click(); pg.click('.opt-list .btn >> text=不限時')
+    pg.goto(U); pg.evaluate("localStorage.setItem('fblite-cfg', JSON.stringify({speed:5,level:'fool'}))"); pg.reload()
+    pg.evaluate('C.TURN_TIME=99999; MSG_MS.fill(40); SPEED_MS.fill(5);'); pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click(); pg.locator('.opt-list .btn', has_text='3 個 AI').click(); pg.locator('.opt-list .btn', has_text='淘汰模式').click(); pg.click('.opt-list .btn >> text=不限時')
     pg.click('.king-pick .pc >> nth=0')
     E=pg.evaluate
     def free(t=30):

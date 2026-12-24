@@ -19,8 +19,8 @@ def auto(pg, cond, t=60):
     raise Exception('timeout: '+cond)
 with sync_playwright() as p:
     b=p.chromium.launch(); pg=b.new_page(viewport={'width':1280,'height':720}); watch(pg,'single'); E=pg.evaluate
-    pg.goto(U); pg.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'fool'}))"); pg.reload(); E(FAST)
-    pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click(); pg.locator('.opt-list .btn', has_text='3 個 AI').click(); pg.click('text=完整牌組')
+    pg.goto(U); pg.evaluate("localStorage.setItem('fblite-cfg', JSON.stringify({speed:5,level:'fool'}))"); pg.reload(); E(FAST)
+    pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click(); pg.locator('.opt-list .btn', has_text='3 個 AI').click()
     log('modes', pg.locator('.opt-list .btn').all_inner_texts()[:2]); pg.locator('.opt-list .btn', has_text='生存模式').click(); pg.click('.opt-list .btn >> text=不限時')
     pg.click('.king-pick .pc >> nth=0'); log('mode', E('UI.g.st.mode'))
     auto(pg, 'UI.free()')
@@ -36,16 +36,16 @@ with sync_playwright() as p:
     pg.locator('.ghost-bar .btn', has_text='搗蛋').click(); time.sleep(0.2); pg.click('.seat-o.hot >> nth=0'); pg.locator('.opt-list .btn', has_text='雞蛋').click(); time.sleep(0.3)
     log('throw anim', pg.locator('.throw').count()); pg.screenshot(path='shots/d3_throw.png')
     # 調皮：點小卡放大後點棋子
-    pg.locator('.ghost-bar .btn', has_text='調皮').click(); time.sleep(0.2); pg.click('.seat-o.hot >> nth=0'); time.sleep(0.2)
+    pg.locator('.ghost-bar .btn', has_text='調皮').click(); time.sleep(0.2); pg.click('.seat-o.hot >> nth=0 >> .nm-sq'); time.sleep(0.2)
     pg.locator('.opt.focus .pc, .opp.focus .pc.target').first.click(); pg.locator('.opt-list .btn', has_text='豬').click(); time.sleep(0.3)
-    log('skins', E("UI.v.players.map(p=>p.skins.filter(x=>x).length)"), 'skin dots', pg.locator('.seat-o .dot.skin').count())
+    log('skins', E("UI.v.players.map(p=>p.skins.filter(x=>x).length)"), 'skin dots', pg.locator('.seat-o .pc').count())
     pg.locator('.ghost-bar .btn', has_text='怨念').click(); time.sleep(0.3)
     log('used', E('UI.v.players[UI.me].ghost'), 'disabled', pg.locator('.ghost-bar .btn[disabled]').count())
     E("SPEED_MS.fill(5); MSG_MS.fill(40)"); auto(pg, "UI.g.st.over", 120); time.sleep(1.5)
     log('result', pg.locator('.result tr').count(), pg.locator('#layer h2').all_inner_texts()[-1:]); pg.screenshot(path='shots/d3_result.png')
     # 連線：加入者被淘汰後丟東西
     c2=b.new_context(viewport={'width':1120,'height':630}); H=c2.new_page(); G=c2.new_page(); watch(H,'host'); watch(G,'guest')
-    H.goto(U+'?local=1'); H.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'fool',full:true}))"); H.reload(); H.evaluate(FAST)
+    H.goto(U+'?local=1'); H.evaluate("localStorage.setItem('fblite-cfg', JSON.stringify({speed:5,level:'fool',full:true}))"); H.reload(); H.evaluate(FAST)
     H.click('text=創建房間'); H.fill('.txt-in','房主'); H.click('.dlg .btn.ok'); H.wait_for_selector('text=複製邀請連結')
     H.click('.room-set .btn:has-text("生存模式")'); link=H.input_value('.invite .txt-in')
     G.goto(link); G.evaluate(FAST); G.fill('.txt-in','朋友'); G.click('.dlg .btn.ok')

@@ -1,7 +1,28 @@
 // 主選單、設定、圖鑑、公告、遊戲中選單、結算畫面
+// 自動偵測新版：在主選單直接換新版；正在玩就不打斷，結束後顯示提示
+const Update = {
+  ver: null,
+  num: v => v.split('.').reduce((a, x) => a * 1000 + +x, 0),
+  async check() {
+    if (!location.protocol.startsWith('http')) return;
+    try {
+      const t = await (await fetch(`${location.pathname}?t=${Date.now()}`, { cache: 'no-store' })).text(), m = /data\.js\?v=([\d.]+)/.exec(t);
+      if (!m || Update.num(m[1]) <= Update.num(/v([\d.]+)/.exec(VERSION)[1])) return;
+      Update.ver = m[1];
+      let tried = null; try { tried = sessionStorage.getItem('fblite-upd'); sessionStorage.setItem('fblite-upd', m[1]); } catch (e) { tried = m[1]; }
+      if (!UI.g && !Lobby.role && tried !== m[1]) Update.go(); else Update.show();
+    } catch (e) { /* 沒網路就算了 */ }
+  },
+  go() { const q = new URLSearchParams(location.search); q.delete('t'); q.set('u', Update.ver); location.replace(`${location.pathname}?${q}`); },
+  show() { // 沒在對局中才顯示
+    const old = $('#upd'); if (old) old.remove();
+    if (Update.ver && (!UI.g || UI.g.st.over) && !Lobby.role) $('#stage').append(h('button', { id: 'upd', class: 'btn primary', onclick: Update.go }, `🔄 有新版 v${Update.ver}，點這裡更新`));
+  },
+};
 const Screens = {
   menu() {
     App.stop(); if (Lobby.role) Lobby.leave();
+    Update.check();
     const soon = t => h('button', { class: 'btn off', onclick: () => toast('即將推出') }, t, h('span', { class: 'soon' }, '即將推出'));
     $('#screen').innerHTML = '';
     $('#screen').append(h('div', { class: 'menu' },
@@ -20,13 +41,11 @@ const Screens = {
     if (!lv) return;
     const na = await Dlg.choose('選擇對手人數', [3, 4, 5, 6, 7].map(n => ({ label: (App.cfg.nAi === n ? '▶ ' : '') + `${n} 個 AI（${n + 1} 人局）`, value: String(n) })));
     if (!na) return;
-    const full = await Dlg.choose('選擇牌組', [{ label: (App.cfg.full ? '' : '▶ ') + '基本牌組：15 種牌', value: 'basic' }, { label: (App.cfg.full ? '▶ ' : '') + '完整牌組：基本＋擴充，共 32 種牌', value: 'full' }]);
-    if (!full) return;
     const md = await Dlg.choose('選擇模式', MODES.map(([v, t]) => ({ label: ((App.cfg.mode || 'elim') === v ? '▶ ' : '') + t, value: v })));
     if (!md) return;
     const tt = await Dlg.choose('每回合思考時間', TURN_TIMES.map(([v, t]) => ({ label: (App.cfg.turnTime === v ? '▶ ' : '') + t, value: String(v) })));
     if (tt === null) return;
-    App.cfg.level = lv; App.cfg.nAi = +na; App.cfg.mode = md; App.cfg.full = full === 'full'; App.cfg.turnTime = +tt; App.save(); App.start(lv);
+    App.cfg.level = lv; App.cfg.nAi = +na; App.cfg.mode = md; App.cfg.turnTime = +tt; App.save(); App.start(lv);
   },
   // 開局選國王位置（單機不限時）
   pickKing() {
@@ -58,17 +77,15 @@ const Screens = {
   },
 
   codex() {
-    const body = h('div', {}), tabs = h('div', { class: 'tabs' }), grid = h('div', {});
-    const show = k => {
-      [...tabs.children].forEach((b, i) => b.classList.toggle('on', i === k));
-      grid.innerHTML = '';
-      if (k === 3) { grid.append(h('div', { class: 'skill-list' }, SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '' : '（被動）', h('br'), s.desc))),
-        h('h3', { style: 'margin:12px 0 6px' }, '升級棋子（花錢把小兵升級成職業，價格 5、6、7…；不公開）'),
-        h('div', { class: 'skill-list' }, JOBS.map(j => h('div', {}, h('b', {}, `${j.icon} ${j.name}`), h('br'), j.desc)))); return; }
-      const list = CARDS.filter(c => (k === 0 ? true : k === 1 ? c.basic : !c.basic));
-      grid.append(h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: c.basic ? '基本牌組' : '擴充牌組（完整牌組才會出現）', xText: '關閉' }) }))));
-    };
-    ['全部 32 種', '基本牌組 15 種', '擴充牌組 17 種', '國王技能 10 種'].forEach((t, i) => tabs.append(h('button', { class: 'btn', onclick: () => show(i) }, t)));
+    const body = h('div', {}), tabs = h('div', { class: 'tabs' }), grid = h('div', {}), all = S.deckCards(C.SKILLS).sort(Cards.byColor), N = { blue: '藍色', red: '紅色', green: '綠色' };
+    const cards = list => h('div', { class: 'codex-grid' }, list.map(c => Cards.el(c.id, { onclick: () => Dlg.open(h('div', { class: 'row' }, Cards.el(c.id, { big: true }), Cards.el(c.id, { big: true, back: true })), { title: `${c.no} ${c.name}（${N[c.color]}）`, xText: '關閉' }) })));
+    const items = list => h('div', { class: 'skill-list' }, list);
+    const of = k => all.filter(c => c.color === k);
+    const pages = [[`全部 ${all.length}`, () => cards(all)], ...['blue', 'red', 'green'].map(k => [`${N[k]} ${of(k).length}`, () => cards(of(k))]),
+      ...(C.SKILLS ? [[`國王技能 ${SKILLS.length}`, () => items(SKILLS.map(s => h('div', {}, h('b', {}, `${ICON.skill(s.id)} ${s.name}`), s.active ? '（主動）' : '（被動）', h('br'), s.desc)))]] : []),
+      [`職業 ${JOBS.length}`, () => h('div', {}, h('p', { class: 'hint', style: 'margin:0 0 8px' }, `在自己的回合點小兵升級，價格 ${C.UPGRADE_BASE}、${C.UPGRADE_BASE + 1}、${C.UPGRADE_BASE + 2}…；同職業最多 ${C.JOB_MAX} 顆；不公開`), items(JOBS.map(j => h('div', {}, h('b', {}, `${j.icon} ${j.name}`), `・${j.active ? '主動' : '被動'}「${j.skill}」`, h('br'), j.desc))))]];
+    const show = i => { [...tabs.children].forEach((b, j) => b.classList.toggle('on', i === j)); grid.innerHTML = ''; grid.append(pages[i][1]()); };
+    pages.forEach(([t], i) => tabs.append(h('button', { class: 'btn', onclick: () => show(i) }, t)));
     body.append(tabs, grid); show(0);
     Dlg.open(body, { title: '📖 圖鑑（點卡牌看正反面）', xText: '關閉' });
   },
@@ -91,6 +108,7 @@ const Screens = {
   },
 
   result(r) {
+    Update.check();
     UI.refresh();
     if (r.mode === 'surv') return Screens.survResult(r);
     const rows = r.scores.slice().sort((a, b) => b.score - a.score);
@@ -100,8 +118,8 @@ const Screens = {
     d = Dlg.open(h('div', {},
       h('table', { class: 'table-info result' },
         h('tr', {}, ['玩家', '擊殺', '存活棋子', '國王', '總分'].map(t => h('th', {}, t))),
-        rows.map(s => h('tr', {}, [s.name + (s.out ? '（淘汰）' : ''), s.kills, s.alive, s.king ? '👑 存活 +1' : '倒下', s.score].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
-      h('div', { class: 'hint' }, '得分＝擊殺數＋存活棋子數＋國王存活 1 分；同分時有國王的人獲勝'),
+        rows.map(s => h('tr', {}, [s.name + (s.out ? '（淘汰）' : ''), s.kills, s.alive, s.king ? '👑 存活' + (C.KING_SCORE ? ' +' + C.KING_SCORE : '') : '倒下', s.score].map(t => h('td', { class: r.winners.includes(s.id) ? 'win' : '' }, t))))),
+      h('div', { class: 'hint' }, `得分＝擊殺數＋存活棋子數${C.KING_SCORE ? `＋國王存活 ${C.KING_SCORE} 分` : ''}；同分時有國王的人獲勝`),
       h('div', { class: 'row' },
         Online.on ? h('button', { class: 'btn primary', onclick: () => { d.close(); Online.again(); } }, '回到房間') : h('button', { class: 'btn primary', onclick: () => { d.close(); App.start(App.cfg.level); } }, '再來一局'),
         h('button', { class: 'btn', onclick: () => d.close() }, '看桌面'),

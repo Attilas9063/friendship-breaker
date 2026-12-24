@@ -5,10 +5,11 @@ const S = {
   pick(a) { return a[Math.floor(Math.random() * a.length)]; },
   newCard(id, shop = false) { return { uid: ++S.uid, id, shop }; },
 
-  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true, full = false, mode = 'elim' }) {
+  create({ names, humanIndex = 0, humans, aiLevel = 'normal', skills = true, mode = 'elim' }) {
+    skills = skills && C.SKILLS; // 國王技能總開關
     const n = names.length, hum = humans || [humanIndex]; // 連線版可以有多名真人
     const deck = [];
-    S.deckCards(full, skills).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
+    S.deckCards(skills).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
     S.shuffle(deck);
     const skillIds = S.shuffle(SKILLS.map(s => s.id));
     const order = S.shuffle([...Array(n).keys()]); // 開局隨機座位
@@ -22,13 +23,13 @@ const S = {
         attacksLeft: 0, attackMax: C.ATTACKS, fx: {}, now: {}, grave: [], upgrades: 0, curtain: false, tank: null, out: false, ghost: {},
       };
     });
-    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, full, skillsOn: skills, taunts: [], bounties: [], seq: 0, mode, final: false };
+    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, skillsOn: skills, taunts: [], bounties: [], seq: 0, mode, final: false };
     players.forEach(p => S.draw(st, p, C.START_HAND));
     return st;
   },
 
-  // 這局用到的牌：基本牌組，或加上擴充牌組（關掉國王技能時不放調查）
-  deckCards(full, skills) { return CARDS.filter(c => c.basic || (full && c.exp && (skills || c.id !== 'investigate'))); },
+  // 這局用到的牌：全部（關掉國王技能時不放調查）
+  deckCards(skills) { return CARDS.filter(c => skills || c.id !== 'investigate'); },
 
   // 牌庫抽完時，把棄牌堆洗牌當成新牌庫；商店牌不會進棄牌堆
   draw(st, p, n) {
@@ -39,7 +40,7 @@ const S = {
     }
     return got;
   },
-  discard(st, card) { if (!card.shop) st.discard.push(card); }, // 商店牌用完即銷毀
+  discard(st, card) { if (!card.shop && !card.copy) st.discard.push(card); }, // 商店牌、工人的複製品用完即銷毀
   removeCard(p, uid) { const i = p.hand.findIndex(c => c.uid === uid); return i < 0 ? null : p.hand.splice(i, 1)[0]; },
 
   alive(p) { return p.pieces.filter(x => x).length; },
@@ -47,7 +48,9 @@ const S = {
   hasKing(p) { return S.kingSlot(p) >= 0; },
   guardSlots(p) { return p.pieces.map((x, i) => (x && !x.king ? i : -1)).filter(i => i >= 0); },
   pieceSlots(p) { return p.pieces.map((x, i) => (x ? i : -1)).filter(i => i >= 0); },
-  jobs(p, id) { return p.pieces.filter(x => x && !x.king && x.job === id).length; }, // 活著的某職業棋子數
+  jobCount(p, id) { return p.pieces.filter(x => x && !x.king && x.job === id).length; }, // 活著的某職業棋子數（算上限用）
+  jobs(p, id) { return S.jobCount(p, id) + (S.kingAs(p, id) ? 1 : 0); }, // 能力有幾份：棋子＋魁儡的國王
+  kingAs(p, id) { return p.kingJob === id && S.skillOn(p, 'puppet'); },
   skillOn(p, id) { return p.skill === id && S.hasKing(p); }, // 國王倒下就失去技能
 
   allied(st, a, b) { return st.alliances.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)); },
@@ -57,7 +60,7 @@ const S = {
   leftOf(st, pid) { return st.players[(pid + 1) % st.players.length]; }, // 順時針下一位
 
   setKing(p, slot) { p.pieces.forEach((x, i) => { if (x) x.king = i === slot; }); },
-  scoreOf(p) { const a = S.alive(p); return p.kills + a + (S.hasKing(p) ? 1 : 0); },
+  scoreOf(p) { const a = S.alive(p); return p.kills + a + (S.hasKing(p) ? C.KING_SCORE : 0); },
   publicScore(p) { return p.kills + S.alive(p); }, // 不含國王（不公開）
 
   // 這位玩家合法能知道的資訊（畫面和 AI 都只能讀這個）
@@ -67,12 +70,12 @@ const S = {
       me: pid, turn: st.turn, round: st.round, over: st.over, result: st.result,
       deckCount: st.deck.length, discardCount: st.discard.length,
       alliances: st.alliances.map(x => ({ ...x })), truces: st.truces.map(x => ({ ...x })),
-      full: st.full, skillsOn: st.skillsOn, mode: st.mode, final: st.final, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })),
+      skillsOn: st.skillsOn, mode: st.mode, final: st.final, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })),
       players: st.players.map(p => {
         const own = p.id === pid || st.over;
         return {
           id: p.id, name: p.name, seat: p.seat, human: p.human, bot: !!p.ai, kills: p.kills,
-          handCount: p.hand.length, alive: S.alive(p), toughShield: p.id === pid ? p.toughShield : false, // 堅韌護盾不公開
+          kingJob: p.id === pid ? p.kingJob || null : null, grave: p.id === pid ? p.grave.map(x => ({ ...x })) : [], handCount: p.hand.length, alive: S.alive(p), toughShield: p.id === pid ? p.toughShield : false, // 堅韌護盾不公開
           curtain: !!p.curtain, tank: p.tank ? { slot: S.kingSlot(p), shields: p.tank.shields } : null, // 黑幕、坦克公開
           jobs: own ? p.pieces.map(x => (x && x.job) || null) : null, stands: p.id === pid ? p.pieces.map((x, i) => (x && x.stand ? i : -1)).filter(i => i >= 0) : null,
           upgrades: p.id === pid ? p.upgrades : null, out: !!p.out, place: p.place || null, ghost: p.id === pid ? { ...p.ghost } : null,
@@ -87,7 +90,8 @@ const S = {
         };
       }),
       // 窺探只給本人；揭露所有人看得到；只在使用者的回合內存在
-      marks: st.marks.filter(m => m.owner === pid || m.public).map(m => ({ ...m })),
+      marks: [...st.marks.filter(m => m.owner === pid || m.public).map(m => ({ ...m })), // 後面是被堅韌揭露的國王：沒移動就一直顯示
+        ...st.players.filter(p => p.exposed != null && S.kingSlot(p) === p.exposed).map(p => ({ owner: -1, target: p.id, slot: p.exposed, result: 'king', public: true }))],
     };
   },
 };

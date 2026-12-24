@@ -18,22 +18,22 @@ def auto(pg, cond, t=60):
         time.sleep(0.3)
     raise Exception('timeout: '+cond)
 def single(pg, n, shot):
-    pg.goto(U); pg.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'fool',turnTime:120}))"); pg.reload(); pg.evaluate(FAST)
+    pg.goto(U); pg.evaluate("localStorage.setItem('fblite-cfg', JSON.stringify({speed:5,level:'fool',turnTime:120}))"); pg.reload(); pg.evaluate(FAST)
     log('old 120 → ', pg.evaluate('App.cfg.turnTime'))
     pg.click('text=單機遊玩'); pg.locator('.opt-list .btn', has_text='傻子').click()
     log('count options', pg.locator('.opt-list .btn').all_inner_texts())
-    pg.locator('.opt-list .btn', has_text=f'{n} 個 AI').click(); pg.locator('.opt-list .btn', has_text='完整牌組').click(); pg.locator('.opt-list .btn', has_text='淘汰模式').click()
+    pg.locator('.opt-list .btn', has_text=f'{n} 個 AI').click(); pg.locator('.opt-list .btn', has_text='淘汰模式').click()
     log('time options', pg.locator('.opt-list .btn').all_inner_texts())
     pg.locator('.opt-list .btn', has_text='60 秒').click(); pg.click('.king-pick .pc >> nth=0')
     auto(pg, 'UI.myTurn()')
-    log(n+1, 'players', pg.evaluate('UI.g.st.players.length'), 'seats', pg.locator('.seat-o').count(), 'dots', pg.locator('.seat-o .dot').count())
+    log(n+1, 'players', pg.evaluate('UI.g.st.players.length'), 'seats', pg.locator('.seat-o').count(), 'dots', pg.locator('.seat-o .pc:not(.empty)').count())
     pg.screenshot(path=f'shots/d1_{shot}.png')
 with sync_playwright() as p:
     b=p.chromium.launch()
     # 電腦：8 人與 4 人
     ctx=b.new_context(viewport={'width':1280,'height':720}); pg=ctx.new_page(); watch(pg,'pc')
     single(pg, 7, '8p')
-    pg.click('.seat-o >> nth=3'); time.sleep(0.3)
+    pg.click('.seat-o >> nth=3 >> .nm-sq'); time.sleep(0.3)
     log('focus panel', pg.locator('.opp.focus').count(), pg.locator('.opp.focus .pc').count(), 'pcs')
     pg.screenshot(path='shots/d1_8p_focus.png')
     pg.click('.opp.focus .pc >> nth=0'); time.sleep(0.3)
@@ -55,7 +55,7 @@ with sync_playwright() as p:
     # 連線 8 人：房主＋7 個加入者，全部交給 AI 打完一局
     c2=b.new_context(viewport={'width':1120,'height':630})
     H=c2.new_page(); watch(H,'host')
-    H.goto(U+'?local=1'); H.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'fool',full:true}))"); H.reload(); H.evaluate(FAST)
+    H.goto(U+'?local=1'); H.evaluate("localStorage.setItem('fblite-cfg', JSON.stringify({speed:5,level:'fool',full:true}))"); H.reload(); H.evaluate(FAST)
     H.click('text=創建房間'); H.fill('.txt-in','房主'); H.click('.dlg .btn.ok'); H.wait_for_selector('text=複製邀請連結')
     H.click('.room-set .btn:has-text("8 人")'); link=H.input_value('.invite .txt-in')
     Gs=[]

@@ -2,13 +2,14 @@
 const SPEED_MS = [700, 500, 350, 200, 100]; // 動作間隔；訊息另外至少顯示 1 秒
 const AI_NAMES = ['阿明', '小美', '大雄', '阿強', '小芳', '阿德', '小莉'];
 const App = {
-  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal', full: false, turnTime: 60, nAi: 3, size: 4 },
-  load() { try { Object.assign(App.cfg, JSON.parse(localStorage.getItem('fb-cfg') || '{}')); } catch (e) {}
+  cfg: { speed: 3, fs: 1, vol: 50, level: 'normal', turnTime: 60, nAi: 3, size: 4 },
+  load() { try { Object.assign(App.cfg, JSON.parse(localStorage.getItem('fblite-cfg') || '{}')); } catch (e) {}
     if (!TURN_TIMES.some(t => t[0] === App.cfg.turnTime)) App.cfg.turnTime = C.TURN_TIME; }, // 舊設定（例如 120 秒）改回預設
-  save() { try { localStorage.setItem('fb-cfg', JSON.stringify(App.cfg)); } catch (e) {} },
+  save() { try { localStorage.setItem('fblite-cfg', JSON.stringify(App.cfg)); } catch (e) {} },
   applyCfg() { document.documentElement.style.setProperty('--fs', App.cfg.fs); },
 
   stop() {
+    const u = $('#upd'); if (u) u.remove();
     if (UI.g) { clearTimeout(UI.g._timer); UI.g.aborted = true; }
     UI.g = null; UI.tmode = null; Feed.reset();
     document.querySelectorAll('#layer .mask').forEach(m => m.remove());
@@ -23,12 +24,12 @@ const App = {
       drain: () => (live() ? Feed.drain() : Promise.resolve()),
       delay: u => (live() ? u * SPEED_MS[App.cfg.speed - 1] : Infinity),
       update: () => live() && UI.refresh(),
-      turnStart: () => { if (live()) { UI.refresh(); toast(UI.turnMsg()); } },
+      turnStart: () => { if (live()) { UI.refresh(); } },
       gameOver: r => live() && setTimeout(() => live() && Screens.result(r), 900),
       flash: (pid, s) => live() && Table.flash(pid, s),
       fx: ev => live() && UI.fx(ev),
     };
-    g = new Game({ names: ['你', ...AI_NAMES.slice(0, App.cfg.nAi || 3)], humanIndex: 0, aiLevel: level, full: !!App.cfg.full, mode: App.cfg.mode || 'elim', turnTime: App.cfg.turnTime, io });
+    g = new Game({ names: ['你', ...AI_NAMES.slice(0, App.cfg.nAi || 3)], humanIndex: 0, aiLevel: level, mode: App.cfg.mode || 'elim', turnTime: App.cfg.turnTime, io });
     UI.turnTime = App.cfg.turnTime;
     UI.g = g; UI.me = g.st.players.find(p => p.human).id;
     Table.render();

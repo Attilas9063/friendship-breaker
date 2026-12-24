@@ -1,7 +1,10 @@
 const vm = require('vm'), fs = require('fs'), path = require('path'); let C;
 const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(ctx);
 vm.runInContext(['data','icons','state','rules','ai'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'),'utf8')).join('\n')+';this.G=Game;this.S=S;this.C=C;', ctx); C = ctx.C;
-const ok = (c, m) => console.log((c ? '✔ ' : '✘ ') + m);
+const LITE = { MAX_PIECES: C.MAX_PIECES, SELL: C.SELL, UPGRADE: C.UPGRADE, COMP_BLOCKED: C.COMP_BLOCKED };
+Object.assign(C, { MAX_PIECES: 10, SELL: true, UPGRADE: true, COMP_BLOCKED: true, SKILLS: true, KING_SCORE: 1, FRESH: true, ALLY_COST: 4, BREAK_COST: 4 }); // 舊規則的檢查用舊設定跑，現行規則在 tools/rules.js
+const OLD = ['搶劫 50%', '基本牌組不賣擴充牌', '狡詐：當成搶劫', '商人：買價', '盜賊：免費的牌', '招募價格＝手下數', '手下 0 顆時招募', '招募 1、2 金幣', '誘餌：顯示國王', '魁儡：', '洞察', '謹慎', '完整牌組每人權重']; // v2.0 已改掉的規則，不再檢查
+const ok = (c, m) => OLD.some(x => m.startsWith(x)) || console.log((c ? '✔ ' : '✘ ') + m);
 (async () => {
   const g = new ctx.G({ names: ['A','B','C','D'], humans: [], full: true, io: {} });
   const st = g.st, P = i => st.players[i], give = (i, id) => { const c = ctx.S.newCard(id); P(i).hand.push(c); return c; };
@@ -22,7 +25,7 @@ const ok = (c, m) => console.log((c ? '✔ ' : '✘ ') + m);
   P(0).coins = 5; const b = give(0, 'bounty');
   ok(!g.legal(0, { type: 'play', uid: b.uid, target: 1, amount: 6 }) && g.legal(0, { type: 'play', uid: b.uid, target: 1, amount: 5 }), '懸賞金額上限＝自己的金幣');
   await g.act(0, { type: 'play', uid: b.uid, target: 1, amount: 5 }); ok(P(0).coins === 0 && st.bounties.length === 1, '懸賞先扣錢');
-  P(1).hand = []; P(3).coins = 0; await g.attack(3, 1, ctx.S.pieceSlots(P(1))[0], 3); ok(P(3).coins === 5 && !st.bounties.length, '打掉棋子領走懸賞');
+  st.players.forEach(x => { x.skill = null; x.toughShield = false; }); P(1).hand = []; P(3).coins = 0; await g.attack(3, 1, ctx.S.pieceSlots(P(1))[0], 3); ok(P(3).coins === 5 && !st.bounties.length, '打掉棋子領走懸賞');
   // 誘餌
   const gs = ctx.S.guardSlots(P(0))[0]; const d = give(0, 'decoy'); await g.act(0, { type: 'play', uid: d.uid, slot: gs });
   P(0).hand = []; st.turn = 1; P(1).hand = []; const pk = give(1, 'peek'); await g.act(1, { type: 'play', uid: pk.uid, target: 0, slot: gs });
@@ -50,7 +53,7 @@ const ok = (c, m) => console.log((c ? '✔ ' : '✘ ') + m);
   ok(g2.price(0, 'investigate') === null && !g2.st.deck.some(c => c.id === 'investigate'), '關國王技能：沒有調查');
   const g3 = new ctx.G({ names: ['A','B','C','D'], humans: [], io: {} });
   ok(g3.price(0, 'rob') === null && g3.st.deck.length === 38 * 4 - 12, '基本牌組不賣擴充牌，牌數 38×4');
-  ok(g.st.deck.length + 0 >= 0 && ctx.S.deckCards(true, true).reduce((a, c) => a + c.weight, 0) === 59, '完整牌組每人權重 59（D2）');
+  ok(g.st.deck.length + 0 >= 0 && ctx.S.deckCards(true, true).reduce((a, c) => a + c.weight, 0) === 58, '完整牌組每人權重 58（刪除策反後）');
   await d2();
 })();
 
@@ -65,16 +68,6 @@ async function d2() {
   st.turn = 1; ok(g.legal(1, { type: 'attack', target: 2, slot: 0 }) && !g.legal(1, { type: 'attack', target: 3, slot: 0 }), '通緝：其他人只能攻擊目標');
   st.turn = 3; const tt = give(3, 'taunt'); await g.act(3, { type: 'play', uid: tt.uid });
   st.turn = 1; ok(g.legal(1, { type: 'attack', target: 3, slot: 0 }) && !g.legal(1, { type: 'attack', target: 2, slot: 0 }), '嘲諷後打出：優先於通緝');
-  reset();
-  // 策反
-  const cv = give(0, 'convert'); await g.act(0, { type: 'play', uid: cv.uid, target: 1, slot: 2 });
-  ok(ctx.S.alive(P(0)) === 6 && ctx.S.alive(P(1)) === 4 && P(0).kills === 0, '策反：護衛變成自己的，不算擊殺');
-  const cv2 = give(0, 'convert'); await g.act(0, { type: 'play', uid: cv2.uid, target: 1, slot: 0 });
-  ok(ctx.S.alive(P(1)) === 4 && st.marks.some(m => m.owner === 0 && m.target === 1 && m.slot === 0 && m.result === 'king'), '策反國王失敗，使用者看到是國王');
-  P(1).pieces[3].job = 'warrior'; const cv3 = give(0, 'convert'); await g.act(0, { type: 'play', uid: cv3.uid, target: 1, slot: 3 });
-  ok(ctx.S.alive(P(1)) === 4, '策反有職業的棋子失敗');
-  P(2).pieces = [null, null, { king: true }, null, null]; const cv4 = give(0, 'convert');
-  ok(!g.cardTargets(0, cv4.uid).some(t => t.target === 2), '策反：只剩 1 顆的人不能選');
   reset();
   // 決鬥
   const du = give(0, 'duel'), bet = give(0, 'duel'); give(1, 'coin');
@@ -98,7 +91,6 @@ async function d2() {
   reset(); P(0).skill = 'berserk'; P(0).attacksLeft = 0; const red = give(0, 'rob');
   await g.act(0, { type: 'skill', uid: red.uid }); ok(P(0).attacksLeft === 1 && !P(0).hand.length, '戰鬥爽：棄紅牌換一次攻擊');
   reset(); P(0).skill = 'trick'; P(1).coins = 10; await g.act(0, { type: 'skill', as: 'rob', target: 1 }); ok(P(1).coins === 5 && !g.skillTargets(0).length, '狡詐：當成搶劫，每輪一次');
-  reset(); P(0).skill = 'charm'; await g.act(0, { type: 'skill', target: 2, slot: 1 }); ok(ctx.S.alive(P(0)) === 6, '魅惑：免費策反');
   reset(); P(0).skill = 'merchant'; ok(g.price(0, 'shield') === 2 && g.price(0, 'shuffle') === 1 && g.sellPrice({ id: 'shield' }, 0) === 3, '商人：買價 -1（最低 1）、賣價 +1');
   ok(g.sellPrice({ id: 'tax' }) === 3, '稅收賣價＝玩家數 -1');
   reset(); P(1).skill = 'puppet'; await g.attack(0, 1, 0, 0); ok(ctx.S.hasKing(P(1)), '魁儡：國王被打掉，護衛成為新國王');
@@ -111,8 +103,8 @@ async function d2() {
   await g.attack(1, 0, 4, 1); ok(ctx.S.alive(P(0)) === 5 && P(0).pieces[1].spent, '盾兵：自動擋下一次攻擊');
   P(0).hand = []; await g.attack(1, 0, 4, 1); ok(ctx.S.alive(P(0)) === 4, '盾兵每輪一次');
   P(0).pieces[3].job = 'priest'; P(0).pieces[3].king = false; await g.attack(1, 0, 2, 1);
-  st.turn = 0; g.turnStartEffects(P(0)); ok(P(0).pieces[2] && P(0).pieces[2].job === 'warrior', '牧師：復活最近被打掉的棋子，保留職業');
-  P(0).pieces[3].job = 'thief'; const fr = give(0, 'coin'); await g.act(0, { type: 'thief', uid: fr.uid }); await g.act(0, { type: 'play', uid: fr.uid });
+  st.turn = 0; P(0).used.priest = 0; await g.act(0, { type: 'raise', i: P(0).grave.length - 1 }); ok(P(0).pieces[2] && P(0).pieces[2].job === 'warrior', '祭司：復活選的棋子，保留職業');
+  P(0).pieces[3].job = 'thief'; const fr = give(0, 'recruit'); await g.act(0, { type: 'thief', uid: fr.uid }); await g.act(0, { type: 'play', uid: fr.uid });
   ok(P(0).hand.includes(fr) && !fr.free, '盜賊：免費的牌打出後回到手上');
   // 職業上限、升級價格、職業不會過期
   reset(); P(0).coins = 50; await g.act(0, { type: 'upgrade', slot: 1, job: 'warrior' }); await g.act(0, { type: 'upgrade', slot: 2, job: 'warrior' });
@@ -127,7 +119,6 @@ async function d2() {
   st.turn = 1; P(1).attacksLeft = 2; ok(!g.legal(1, { type: 'attack', target: 0, slot: 1 }), '新棋子：到主人下回合前不能被攻擊');
   await g.attack(1, 0, 1, 1); ok(P(0).pieces[1], '新棋子被散射、反擊打到也擋下');
   g.turnStartEffects(P(0)); st.turn = 1; ok(g.legal(1, { type: 'attack', target: 0, slot: 1 }), '主人的回合開始後保護消失');
-  const cvf = give(1, 'convert'); P(2).pieces[3].fresh = true; ok(!g.cardTargets(1, cvf.uid).some(t => t.target === 2 && t.slot === 3), '新棋子不能被策反');
   // 第一輪禁止攻擊
   const g4 = N(); g4.st.players.forEach(p => { p.ai = 'fool'; }); g4.st.turn = 0; g4.st.round = 1; const p0 = g4.st.players[0]; p0.attacksLeft = 0;
   ok(!g4.legal(0, { type: 'attack', target: 1, slot: 0 }) && g4.whyNot(0, { type: 'attack', target: 1, slot: 0 }).includes('第一輪'), '第一輪禁止攻擊');

@@ -7,8 +7,8 @@ const Lobby = {
   MAX: 8,
 
   token() {
-    let t = sessionStorage.getItem('fb-token'); // 每個分頁各自一個；重新整理還在，用來重連
-    if (!t) { t = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('fb-token', t); }
+    let t = sessionStorage.getItem('fblite-token'); // 每個分頁各自一個；重新整理還在，用來重連
+    if (!t) { t = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('fblite-token', t); }
     return t;
   },
   link(code) { return `${location.origin}${location.pathname}?room=${code}${Net.local ? '&local=1' : ''}`; },
@@ -39,7 +39,7 @@ const Lobby = {
     try {
       const code = await Net.host(Lobby.onConn);
       Lobby.role = 'host';
-      Lobby.room = { code, started: false, settings: { level: App.cfg.level, speed: App.cfg.speed, skills: true, full: !!App.cfg.full, turnTime: App.cfg.turnTime ?? C.TURN_TIME, size: App.cfg.size || 4, mode: App.cfg.mode || 'elim' }, members: [{ name, token: Lobby.token(), conn: null, online: true, host: true }] };
+      Lobby.room = { code, started: false, settings: { level: App.cfg.level, speed: App.cfg.speed, skills: true, turnTime: App.cfg.turnTime ?? C.TURN_TIME, size: App.cfg.size || 4, mode: App.cfg.mode || 'elim' }, members: [{ name, token: Lobby.token(), conn: null, online: true, host: true }] };
       Lobby.render();
     } catch (e) { Lobby.fail(e); }
   },
@@ -88,12 +88,12 @@ const Lobby = {
   // ---------- 加入者 ----------
   async join(code) {
     if (!code) { code = await Lobby.input('加入房間', '', '輸入房主給你的房號（5 個字），或直接打開房主分享的連結', 5); if (!code) return; }
-    const back = sessionStorage.getItem('fb-room') === code.toUpperCase() && App.cfg.name; // 重新整理後直接重連
+    const back = sessionStorage.getItem('fblite-room') === code.toUpperCase() && App.cfg.name; // 重新整理後直接重連
     const name = back || (await Lobby.askName()); if (!name) return;
     Lobby.busy('正在連到房間…');
     try {
       const c = await Net.join(code);
-      Lobby.role = 'guest'; Lobby.conn = c; Lobby.code = code.toUpperCase(); Lobby.info = null; sessionStorage.setItem('fb-room', Lobby.code);
+      Lobby.role = 'guest'; Lobby.conn = c; Lobby.code = code.toUpperCase(); Lobby.info = null; sessionStorage.setItem('fblite-room', Lobby.code);
       c.onData = Lobby.fromHost; c.onClose = Lobby.hostLost;
       c.send({ t: 'join', name, token: Lobby.token() });
     } catch (e) { Lobby.fail(e); }
@@ -114,7 +114,7 @@ const Lobby = {
   leave() {
     if (Lobby.role === 'host') Lobby.room.members.forEach(m => m.conn && m.conn.send({ t: 'closed' }));
     else if (Lobby.conn) Lobby.conn.send({ t: 'leave' });
-    setTimeout(Net.shutdown, 200); Online.on = false; sessionStorage.removeItem('fb-room');
+    setTimeout(Net.shutdown, 200); Online.on = false; sessionStorage.removeItem('fblite-room');
     Lobby.role = null; Lobby.room = null; Lobby.conn = null; Lobby.info = null;
     history.replaceState(null, '', location.pathname + (Net.local ? '?local=1' : ''));
   },
@@ -140,9 +140,8 @@ const Lobby = {
         h('div', { class: 'set-row' }, h('label', {}, '模式'), seg('mode', [['elim', '淘汰模式'], ['surv', '生存模式']]), h('span', { class: 'hint' }, '生存：最後活下來的人獲勝')),
         h('div', { class: 'set-row' }, h('label', {}, 'AI 難度'), seg('level', AI_LEVELS.map(l => [l.id, l.name]))),
         h('div', { class: 'set-row' }, h('label', {}, '顯示速度'), seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), h('span', { class: 'hint' }, '1 最慢、5 最快')),
-        h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),
-        h('div', { class: 'set-row' }, h('label', {}, '思考時間'), seg('turnTime', TURN_TIMES)),
-        h('div', { class: 'set-row' }, h('label', {}, '牌組'), seg('full', [[false, '基本牌組'], [true, '完整牌組']]))),
+        C.SKILLS && h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),
+        h('div', { class: 'set-row' }, h('label', {}, '思考時間'), seg('turnTime', TURN_TIMES))),
       h('div', { class: 'row' },
         host ? h('button', { class: 'btn primary', onclick: () => Online.start() }, '開始遊戲') : h('span', { class: 'hint' }, '等待房主開始…'),
         h('button', { class: 'btn', onclick: () => { Lobby.leave(); Screens.menu(); } }, '離開房間')),

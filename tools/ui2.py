@@ -10,19 +10,18 @@ with sync_playwright() as p:
     for pg,n in ((H,'host'),(G,'guest')):
         pg.set_default_timeout(15000)
         pg.on('pageerror', lambda e,n=n: errs.append(n+': '+str(e))); pg.on('console', lambda m,n=n: m.type=='error' and errs.append(n+': '+m.text))
-    H.goto(U); H.evaluate("localStorage.setItem('fb-cfg', JSON.stringify({speed:5,level:'normal',full:false}))"); H.reload(); H.evaluate(FAST)
+    H.goto(U); H.evaluate("localStorage.setItem('fblite-cfg', JSON.stringify({speed:5,level:'normal',full:false}))"); H.reload(); H.evaluate(FAST)
     H.click('text=創建房間'); H.fill('.txt-in','房主'); H.click('.dlg .btn.ok')
-    H.wait_for_selector('text=複製邀請連結'); H.click('.room-set .btn:has-text("完整牌組")')
+    H.wait_for_selector('text=複製邀請連結')
     link=H.input_value('.invite .txt-in'); log('link', link)
     G.goto(link); G.evaluate(FAST); G.fill('.txt-in','朋友'); G.click('.dlg .btn.ok')
     time.sleep(3); G.screenshot(path='shots/g0.png'); log('guest role', G.evaluate('Lobby.role'), G.evaluate('JSON.stringify(Lobby.info)'), 'host members', H.evaluate('Lobby.room.members.length'), errs)
     H.wait_for_function("Lobby.room.members.length===2", polling=500)
-    assert H.evaluate("Lobby.room.settings.full")
     H.click('text=開始遊戲')
     for pg in (H,G): pg.click('.king-pick .pc >> nth=1'); pg.click('.dlg .btn.primary:has-text("準備")')
     time.sleep(3); log('picks left', H.evaluate('Object.keys(Online.picks)'), 'ready', H.evaluate('JSON.stringify(Online.ready)'), 'guest dlg', G.evaluate("[...document.querySelectorAll('#layer h2')].map(e=>e.textContent)"), 'host dlg', H.evaluate("[...document.querySelectorAll('#layer h2')].map(e=>e.textContent)"))
     H.wait_for_function("!Object.keys(Online.picks).length", polling=500)
-    H.evaluate("Online.g.setAI(UI.me,'normal')"); log('started, full=', H.evaluate('Online.g.st.full'))
+    H.evaluate("Online.g.setAI(UI.me,'normal')"); log('started')
     seat=H.evaluate("Lobby.room.members[1].seat")
     E=G.evaluate
     def free(t=60):

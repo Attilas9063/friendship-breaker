@@ -32,13 +32,12 @@ const Online = {
       turnStart: pid => {
         if (!live()) return;
         UI.refresh(); Online.flush();
-        if (pid === UI.me) toast(UI.turnMsg()); else Online.to(pid, { t: 'turn' });
       },
       gameOver: r => { if (!live()) return; Online.flush(); Online.all({ t: 'over', r }); setTimeout(() => live() && Screens.result(r), 900); },
       flash: (pid, slot) => { if (live()) { Table.flash(pid, slot); Online.all({ t: 'flash', pid, slot }); } },
       fx: ev => { if (!live()) return; UI.fx(ev); if (ev.kind === 'curse') Online.to(ev.pid, { t: 'fx', ev }); else Online.all({ t: 'fx', ev }); },
     };
-    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, full: !!R.settings.full, mode: R.settings.mode || 'elim', turnTime: R.settings.turnTime ?? C.TURN_TIME, io });
+    g = new Game({ names, humans: ms.map((_, i) => i), aiLevel: R.settings.level, skills: R.settings.skills, mode: R.settings.mode || 'elim', turnTime: R.settings.turnTime ?? C.TURN_TIME, io });
     UI.turnTime = g.turnTime;
     ms.forEach((m, i) => (m.seat = g.st.players.find(p => p.who === i).id));
     Object.assign(Online, { on: true, role: 'host', g, asks: {}, picks: {}, ready: {} });
@@ -101,7 +100,8 @@ const Online = {
       Online.flush(); c.send({ t: 'res', id: m.id, ok });
     } else if (m.t === 'ghost') { // 幽靈技能不受回合限制
       g.ghostAct(x.seat, m.a); Online.flush();
-    } else if (m.t === 'ans') {
+    } else if (m.t === 'sync') Online.flush(); // 加入者按手動更新
+    else if (m.t === 'ans') {
       const q = Online.asks[m.id];
       if (q && q.pid === x.seat) { delete Online.asks[m.id]; q.res(m.v); }
     } else if (m.t === 'picked') Online.pickDone(x.seat, m.slot);
@@ -184,7 +184,7 @@ const Online = {
         pieces: p.pieces.map((x, i) => (x === 'empty' ? null : { king: x === 'king', fresh: (p.fresh || []).includes(i) })), hand: Array.from({ length: p.handCount }, () => ({})),
       })),
       turn: v.turn, round: v.round, over: v.over, result: v.result, alliances: v.alliances, truces: v.truces, marks: v.marks, log: Online.log, deck: [], discard: [],
-      full: v.full, skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties, mode: v.mode, final: v.final,
+      skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties, mode: v.mode, final: v.final,
     };
     g._endTurn = s.active ? true : null;
     g.deadline = s.active && s.left != null ? Date.now() + s.left : null;
@@ -199,7 +199,6 @@ const Online = {
       case 'ev': Online.log.push(m.ev); Feed.push(m.ev); break;
       case 'flash': Table.flash(m.pid, m.slot); break;
       case 'fx': UI.fx(m.ev); break;
-      case 'turn': toast(UI.turnMsg()); break;
       case 'ask': Dlg.ask(m.req).then(v => Lobby.conn && Lobby.conn.send({ t: 'ans', id: m.id, v: v === undefined ? null : v })); break;
       case 'res': { const r = Online.acts[m.id]; delete Online.acts[m.id]; if (g) { g.mine = false; g.busy = false; } r && r(m.ok); UI.refresh(); break; }
       case 'pick': Online.pickKing(m.left).then(s => { if (!Online.on) return; Online.showWait(); Lobby.conn.send({ t: 'picked', slot: s }); }); break;

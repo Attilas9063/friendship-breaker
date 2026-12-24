@@ -1,7 +1,7 @@
 // 建立連線、傳送訊息、斷線偵測。用 PeerJS（WebRTC）讓玩家直接互連。
 // 網址加 ?local=1 時改用「同一台電腦的分頁」互連（BroadcastChannel），測試用，不需要網路。
 const Net = {
-  PREFIX: 'friendship-breaker-room-',
+  PREFIX: 'friendship-breaker-room-lite-',
   PEERJS: 'js/lib/peerjs.min.js', // PeerJS 1.5.4（MIT），放在專案裡，不依賴外部 CDN
   BEAT_MS: 2000, DEAD_MS: 9000, // 心跳間隔；超過這麼久沒收到任何訊息就當作斷線
   local: new URLSearchParams(location.search).has('local'),
@@ -34,7 +34,7 @@ const Net = {
   async host(onConn) {
     Net.shutdown();
     if (Net.local) {
-      const code = Net.newCode(), bc = (Net.bc = new BroadcastChannel('fb-local')), map = {};
+      const code = Net.newCode(), bc = (Net.bc = new BroadcastChannel('fblite-local')), map = {};
       bc.onmessage = ({ data: m }) => {
         if (m.code !== code || m.to !== 'host') return;
         if (m.type === 'hello') {
@@ -70,7 +70,7 @@ const Net = {
     Net.shutdown();
     code = code.toUpperCase();
     if (Net.local) {
-      const me = Math.random().toString(36).slice(2), bc = (Net.bc = new BroadcastChannel('fb-local'));
+      const me = Math.random().toString(36).slice(2), bc = (Net.bc = new BroadcastChannel('fblite-local'));
       return new Promise((res, rej) => {
         let c = null;
         const to = setTimeout(() => { if (!c) { bc.close(); rej(new Error('找不到這個房間')); } }, 3000);

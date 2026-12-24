@@ -12,18 +12,18 @@ function h(tag, attrs, ...kids) {
 const $ = s => document.querySelector(s);
 
 const Cards = {
+  byColor: (a, b) => 'brg'.indexOf(a.color[0]) - 'brg'.indexOf(b.color[0]) || a.no - b.no, // 藍、紅、綠，同色照編號（圖鑑、商店共用）
   el(id, o = {}) {
     const d = CARD[id];
-    const price = d.noSale ? '不販售' : '💰' + (o.price ?? d.price);
+    const price = d.noShop ? '不販售' : '💰' + (o.price ?? d.price);
     if (o.uid !== undefined && UI.blank && UI.blank.uid === o.uid && UI.blank.until > Date.now()) // 怨念：空白 5 秒
       return h('div', { class: `card blank ${o.big ? 'big' : ''}`, onclick: o.onclick }, h('div', { class: 'art' }, ''));
     return h('div', { class: `card ${d.color} ${o.big ? 'big' : ''} ${o.dim ? 'dim' : ''}`, onclick: o.onclick },
       h('div', { class: 'no' }, d.no || ''),
       h('div', { class: 'hd' }, d.name),
       o.back ? h('div', { class: 'txt' }, d.desc) : h('div', { class: 'art' }, ICON.card(id)),
-      h('div', { class: 'ft' }, price),
-      o.shop ? h('div', { class: 'shop' }, '⚖') : null,
-      o.free ? h('div', { class: 'free' }, '免費') : null);
+      h('div', { class: 'ft' }, price, o.copy ? h('div', { class: 'cp' }, '複製品・用完消滅') : copyable(d) ? h('div', { class: 'cp' }, '📋 可複製') : null),
+      o.shop ? h('div', { class: 'shop' }, '⚖') : null);
   },
 };
 
@@ -46,7 +46,6 @@ const UI = {
     }
   },
   turnTime: 60, focus: null, // focus：在畫面中央放大的對手
-  turnMsg() { return `輪到你了！（${UI.turnTime ? UI.turnTime + ' 秒' : '不限時'}）`; },
   canPause() { return !Online.on || Online.role === 'host'; }, // 連線版只有房主能暫停
   togglePause() {
     const g = UI.g; if (!g || g.st.over) return;
@@ -67,37 +66,76 @@ const UI = {
   },
 };
 
+// 手牌展開：依滑鼠或手指的位置決定哪張放大（重畫後仍記得是哪張）
+const Hand = {
+  CW: 104, BIG: 1.25, hov: null, x0: 0, sp: 0, n: 0, k: -1,
+  layout(root) {
+    const els = [...root.children], n = els.length, big = Hand.CW * Hand.BIG;
+    Hand.n = n; Hand.sp = n > 1 ? Math.min(37, (720 - big) / (n - 1)) : 0; Hand.x0 = 560 - (Hand.CW + (n - 1) * Hand.sp) / 2;
+    Hand.k = els.findIndex(e => e.dataset.uid === Hand.hov);
+    els.forEach((e, i) => {
+      e.style.left = `${Hand.x0 + i * Hand.sp + (Hand.k >= 0 && i > Hand.k ? big - Hand.sp : 0)}px`;
+      e.classList.toggle('open', i === Hand.k); e.classList.toggle('fold', i !== Hand.k && i !== n - 1);
+    });
+  },
+  at(x, y) { // 舞台座標 → 第幾張（-1＝不在手牌上）
+    const { x0, sp, n, k } = Hand, big = Hand.CW * Hand.BIG;
+    if (!n || x < x0 || y < (k >= 0 ? 434 : 470)) return -1;
+    if (k >= 0 && x >= x0 + k * sp) {
+      const r = x0 + k * sp + big; if (x < r) return k;
+      const j = k + 1 + Math.floor((x - r) / (sp || 1)); return j < n ? j : x < r + (n - 2 - k) * sp + Hand.CW && k < n - 1 ? n - 1 : -1;
+    }
+    const j = Math.floor((x - x0) / (sp || 1)); return j < n ? j : x < x0 + (n - 1) * sp + Hand.CW ? n - 1 : -1;
+  },
+  move(ev) {
+    const root = document.querySelector('#screen .hand'), st = $('#stage'); if (!root || !st) return;
+    const r = st.getBoundingClientRect(), s = r.width / 1120, i = ev.target && ev.target.closest && ev.target.closest('#layer') ? -1 : Hand.at((ev.clientX - r.left) / s, (ev.clientY - r.top) / s);
+    const uid = i < 0 ? null : root.children[i].dataset.uid;
+    if (uid !== Hand.hov) { Hand.hov = uid; Hand.layout(root); }
+  },
+};
+document.addEventListener('pointermove', Hand.move); document.addEventListener('pointerdown', Hand.move);
+
 const Table = {
   render() {
     const g = UI.g; if (!g) return;
     const v = UI.v, root = $('#screen');
     root.innerHTML = '';
     if (UI._fg !== g) { UI._fg = g; UI.focus = null; }
-    // 弧形座位：自己在下方，對手從左下順時針排到右下
-    const m = v.players.length - 1;
+    // 像麻將桌：對手分在左、上、右三邊（順時針），自己在下方
     v.players.forEach(p => {
       if (p.id === UI.me) return; // 幽靈也留在座位上
-      const k = UI.rel(p.id), a = (m > 1 ? 160 + 220 * (k - 1) / (m - 1) : 270) * Math.PI / 180;
-      root.append(Table.seat(v, p, 560 + 470 * Math.cos(a), 310 + 250 * Math.sin(a)));
+      root.append(Table.seat(v, p));
     });
-    root.append(h('div', { class: 'center' }, h('div', { class: 'feed', id: 'feed' })));
-    Table.renderFeed();
-    root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店'), h('b', { class: 'shop-name' }, v.players[UI.me].name)));
+    root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店')));
     root.append(h('div', { class: 'round-tag' }, `🕐 第 ${Math.min(v.round, (v.players.length * C.ROUNDS_PER_PLAYER))}／${(v.players.length * C.ROUNDS_PER_PLAYER)} 輪${v.round === 1 ? '（禁止攻擊）' : v.round >= (v.players.length * C.ROUNDS_PER_PLAYER) ? '（最終輪）' : ''}`));
     root.append(Table.me(v));
     if (UI.focus != null && UI.focus !== UI.me && v.players[UI.focus]) root.append(Table.opp(v, v.players[UI.focus]));
     if (g.paused) root.append(h('div', { class: 'pause-ov' }, h('div', {}, Online.on ? '⏸ 暫停中（房主暫停）' : '⏸ 暫停中'),
       UI.canPause() ? h('button', { class: 'btn primary', onclick: () => UI.togglePause() }, '▶ 繼續') : null));
     root.append(h('div', { class: 'top-btns' },
-      h('button', { class: `btn ${UI.canPause() ? '' : 'off'}`, title: UI.canPause() ? '暫停／繼續' : '只有房主能暫停', onclick: () => UI.togglePause() }, g.paused ? '▶' : '⏸'),
       h('button', { class: 'btn', title: '選單', onclick: () => Screens.gameMenu() }, '☰'),
-      h('button', { class: 'btn', title: '資訊（Tab）', onclick: () => Dlg.info() }, 'ⓘ'),
-      h('button', { class: 'btn', title: '紀錄', onclick: () => Dlg.log() }, '📜')));
+      h('button', { class: `btn ${UI.canPause() ? '' : 'off'}`, title: UI.canPause() ? '暫停／繼續' : '只有房主能暫停', onclick: () => UI.togglePause() }, g.paused ? '▶' : '⏸'),
+      h('button', { class: 'btn', title: '資訊（Tab）', onclick: () => Dlg.info() }, 'ⓘ')));
+    root.append(Table.logBox(v));
     root.append(h('button', { class: 'btn primary end-btn', disabled: !UI.free(), onclick: () => UI.act({ type: 'end' }) }, '結束'));
     if (UI.tmode) root.append(h('div', { class: 'banner' }, '🎯 ' + UI.tmode.label, h('button', { class: 'btn', onclick: () => { UI.tmode = null; Table.render(); } }, '取消')));
     Table.tick();
+    if (Dlg.infoEl && Dlg.infoEl.isConnected) Dlg.renderInfo();
   },
 
+  // 座位：3 人＝左上右各 1；4 人＝上 2；5 人＝上 3；6 人＝左右各 2、上 2；7 人＝左右各 2、上 3
+  place(m, k) {
+    const s = m >= 6 ? 2 : m >= 2 ? 1 : 0, n = m - 2 * s;
+    if (k <= s) return { d: 'w', y: s === 2 ? [386, 238][k - 1] : 312, len: s === 2 ? 138 : 280, max: s === 2 ? 27 : 40 };
+    if (k > m - s) return { d: 'e', y: s === 2 ? [238, 386][k - (m - s) - 1] : 312, len: s === 2 ? 138 : 280, max: s === 2 ? 27 : 40 };
+    const w = 660 / n; return { d: 'n', x: 560 + (k - s - (n + 1) / 2) * w, len: Math.min(420, w - 14), max: 40 };
+  },
+  // 右上角：直接顯示最近的操作訊息，最新一則加亮（點一下看全部）
+  logBox(v) {
+    return h('div', { class: 'log-box', title: '點一下看全部紀錄', onclick: () => Dlg.log() },
+      UI.g.st.log.filter(e => !e.to || e.to.includes(UI.me)).slice(-10).map((e, i, l) => h('div', { class: `${i === l.length - 1 ? 'last' : ''} ${e.kind === 'turn' ? 'turn' : ''} ${e.to ? 'private' : ''}` }, `${e.icon} ${e.text}`)));
+  },
   // 持續狀態：繳械、限制、沉默（下回合／本回合）、嘲諷、懸賞
   status(v, pid) {
     const p = v.players[pid], r = [], N = { disarm: '繳械', limit: '限制', silence: '沉默' };
@@ -107,7 +145,7 @@ const Table = {
       else if (p.fx && p.fx[k]) r.push(tag(`${ICON.card(k)}${N[k]}·下回合`, `${N[k]}：他的下一回合生效`));
     }
     v.taunts.filter(t => (t.target ?? t.by) === pid).forEach(t => r.push((t.target ?? t.by) === t.by ? tag('😜嘲諷', '到他的下回合前，其他人只能攻擊他') : tag('📜通緝', `${v.players[t.by].name} 通緝他：其他人只能攻擊他`)));
-    if (p.curtain) r.push(tag('🌫黑幕', '到他的下回合前，窺探和揭露都只看到全黑'));
+    if (p.curtain) r.push(tag('🕶️黑幕', '到他的下回合前，窺探和揭露都只看到全黑'));
     if (p.tank) r.push(tag(`🏰坦克 ${p.tank.slot + 1}號·盾×${p.tank.shields}`, '攻擊他都會改打國王'));
     const b = v.bounties.filter(x => x.target === pid).reduce((a, x) => a + x.amount, 0);
     if (b) r.push(tag(`🎯懸賞 ${b}`, '第一個打掉他棋子的人拿走'));
@@ -116,7 +154,7 @@ const Table = {
   allyTags(v, pid) {
     return v.alliances.filter(a => a.a === pid || a.b === pid).map(a => h('span', { class: 'ally', style: `background:${a.color}` }, '盟'));
   },
-  piece(v, pid, slot, size) {
+  piece(v, pid, slot, pre = 'pc') { // pre：座位上的棋子用 cp-，放大面板和自己的用 pc-
     const p = v.players[pid], s = p.pieces[slot], own = pid === UI.me || v.over;
     if (s === 'empty') return h('div', { class: 'pc empty' }, h('span', { class: 'no' }, slot + 1));
     const mk = v.marks.filter(m => m.target === pid && m.slot === slot).pop();
@@ -126,20 +164,21 @@ const Table = {
     const icon = sk ? sk[1] : own ? (s === 'king' ? '👑' : job ? JOB[job].icon : '♟') : p.tank && p.tank.slot === slot ? '🏰' : '♟'; // 職業直接換掉棋子的樣子
     const fresh = p.fresh && p.fresh.includes(slot);
     return h('div', {
-      class: `pc ${isT ? 'target' : ''} ${job ? 'job-' + job : ''} ${fresh ? 'fresh' : ''}`, id: `pc-${pid}-${slot}`, title: job ? JOB[job].name : fresh ? '新棋子：到他的下回合前受保護' : null,
-      onclick: e => { e.stopPropagation(); Table.clickPiece(pid, slot); },
+      class: `pc ${isT ? 'target' : ''} ${job ? 'job-' + job : ''} ${fresh ? 'fresh' : ''}`, id: `${pre}-${pid}-${slot}`, title: job ? JOB[job].name : fresh ? '新棋子：到他的下回合前受保護' : null,
+      onclick: e => { e.stopPropagation(); if (pre === 'cp' && matchMedia('(pointer: coarse)').matches) Table.clickSeat(pid); else Table.clickPiece(pid, slot); }, // 手機：座位上的棋子太小，先放大再點
     }, icon, h('span', { class: 'no' }, slot + 1), mk ? h('span', { class: 'mk' }, ICON.mark(mk.result)) : null,
-      pid === UI.me && p.decoys && p.decoys.includes(slot) ? h('span', { class: 'dc', title: '誘餌：被窺探或揭露時顯示成國王' }, '🪆') : null,
+      pid === UI.me && p.decoys && p.decoys.includes(slot) ? h('span', { class: 'dc', title: '誘餌：下次有棋子要倒下時由它頂替' }, '🪆') : null,
       pid === UI.me && p.stands && p.stands.includes(slot) ? h('span', { class: 'sd', title: '替身' }, '🎎') : null,
       sk && own && s === 'king' ? h('span', { class: 'kb' }, '👑') : null);
   },
-  // 對手小卡：中間方塊是名字，外圍圓點是存活的棋子（有幾顆顯示幾顆）
-  seat(v, p, x, y) {
-    const live = p.pieces.map((s, i) => [s, i]).filter(([s]) => s !== 'empty');
+  // 對手：名字＋一排棋子，面朝中央
+  seat(v, p) {
+    const o = Table.place(v.players.length - 1, UI.rel(p.id)), N = p.pieces.length, pt = Math.min(o.max, o.len / N), sz = Math.max(18, pt - 5), L = pt * N + 10, side = o.d !== 'n';
     const hot = UI.tmode && (UI.isTarget(p.id, undefined) || p.pieces.some((_, i) => UI.isTarget(p.id, i)));
-    return h('div', { class: `seat-o ${v.turn === p.id && !v.over ? 'active' : ''} ${hot ? 'hot' : ''} ${UI.focus === p.id ? 'on' : ''} ${p.out ? 'out' : ''}`, 'data-pid': p.id, style: `left:${x - 70}px;top:${y - 55}px`, onclick: () => Table.clickSeat(p.id) },
+    const box = side ? `left:${o.d === 'w' ? 8 : 1040}px;top:${o.y - L / 2}px;width:72px;height:${L}px` : `left:${o.x - L / 2}px;top:6px;width:${L}px;height:72px`;
+    return h('div', { class: `seat-o d-${o.d} ${v.turn === p.id && !v.over ? 'active' : ''} ${hot ? 'hot' : ''} ${UI.focus === p.id ? 'on' : ''} ${p.out ? 'out' : ''}`, 'data-pid': p.id, style: box + `;--s:${sz}px`, onclick: () => Table.clickSeat(p.id) },
       h('div', { class: 'nm-sq' }, p.out ? '👻 ' + p.name : p.name),
-      live.map(([, i], j) => { const a = -Math.PI / 2 + 2 * Math.PI * j / live.length, sk = p.skins && p.skins[i]; return h('i', { class: `dot ${sk ? 'skin' : ''} ${p.fresh && p.fresh.includes(i) ? 'fresh' : ''}`, id: `cp-${p.id}-${i}`, style: `left:${61 + 58 * Math.cos(a)}px;top:${46 + 44 * Math.sin(a)}px` }, sk ? SKINS.find(s => s[0] === sk)[1] : null); }));
+      p.pieces.map((_, i) => { const e = Table.piece(v, p.id, i, 'cp'), c = 5 + pt * (i + .5) - sz / 2; e.style.left = `${side ? (o.d === 'w' ? 68 - sz : 4) : c - 2}px`; e.style.top = `${side ? c - 2 : 68 - sz}px`; return e; }));
   },
   clickSeat(pid) {
     if (UI.isTarget(pid, undefined)) return Table.pick({ target: pid }); // 選玩家的牌：點小卡就算選他
@@ -172,34 +211,33 @@ const Table = {
     const sk = SKILL[p.skill], kingAlive = p.pieces.includes('king');
     const skUsable = UI.free() && g.skillTargets(UI.me).length > 0;
     frag.append(h('div', { class: `me-bar ${v.turn === UI.me && !v.over ? 'active' : ''}` },
+      h('div', { class: 'me-name' }, p.name),
       h('div', { class: 'stat' }, h('span', {}, `💰 ${p.coins}`), h('span', {}, `⚔ 剩 ${UI.myTurn() ? p.attacksLeft : '-'} 次`)),
       h('div', { class: 'stat' }, h('span', {}, `擊殺 ${p.kills}`), h('span', { class: 'timer', id: 'timer' }, '')),
-      sk ? h('button', { class: `skill-btn ${kingAlive ? '' : 'dead'} ${skUsable ? 'usable' : ''}`, onclick: () => Dlg.skill() }, `${ICON.skill(sk.id)} 國王技能：${sk.name}`) : null));
+      sk ? h('button', { class: `skill-btn ${kingAlive ? '' : 'dead'} ${skUsable ? 'usable' : ''}`, onclick: () => Dlg.skill() }, `${ICON.skill(sk.id)} 國王技能：${sk.name}${p.kingJob ? `（${JOB[p.kingJob].icon}${JOB[p.kingJob].name}）` : ''}`) : null));
     const tags = [...Table.allyTags(v, UI.me), ...Table.status(v, UI.me)];
     if (tags.length) frag.append(h('div', { class: 'my-tags' }, tags));
-    // 自己的棋子圍著商店排一圈（從正上方順時針）
-    const N = p.pieces.length;
-    frag.append(h('div', { class: 'my-pieces ring' }, p.pieces.map((_, i) => {
-      const a = -Math.PI / 2 + 2 * Math.PI * i / N, e = Table.piece(v, UI.me, i);
-      e.style.left = `${560 + 128 * Math.cos(a) - 23}px`; e.style.top = `${372 + 70 * Math.sin(a) - 23}px`;
+    // 自己的棋子：排一排，靠近自己
+    const N = p.pieces.length, pt = Math.min(64, 450 / N), sz = Math.min(48, pt - 3);
+    frag.append(h('div', { class: 'my-pieces rows', style: `--s:${sz}px` }, p.pieces.map((_, i) => {
+      const e = Table.piece(v, UI.me, i);
+      e.style.left = `${560 + (i - (N - 1) / 2) * pt - sz / 2}px`; e.style.top = `${418 - sz / 2}px`;
       return e;
     })));
     const rc = { type: 'recruit' }, rp = g.recruitPrice(UI.me);
     frag.append(h('button', { class: `btn recruit-btn ${UI.free() && g.legal(UI.me, rc) ? '' : 'off'}`, onclick: () => (UI.free() && g.legal(UI.me, rc) ? UI.act(rc) : toast('🚫 ' + (UI.myTurn() ? g.whyNot(UI.me, rc) : '還沒輪到你'))) }, `➕ 招募 💰${rp}`));
-    // 扇形手牌
-    const n = p.hand.length, small = n > 12, hand = h('div', { class: `hand ${small ? 'small' : ''}` });
-    const W = 700, cw = small ? 88 : 104; // 只排在左右兩格之間
-    const sp = n > 1 ? Math.min(92, (W - cw) / (n - 1)) : 0, ang = n > 1 ? Math.min(4, 16 / (n - 1)) : 0;
+    if (S.jobs(g.P(UI.me), 'priest')) {
+      const ra = { type: 'raise', i: 0 }, can = UI.free() && g.legal(UI.me, ra);
+      frag.append(h('button', { class: `btn recruit-btn raise-btn ${can ? '' : 'off'}`, onclick: () => (can ? Dlg.raise() : toast('🚫 ' + (UI.myTurn() ? g.whyNot(UI.me, ra) : '還沒輪到你'))) }, '😇 復活'));
+    }
+    // 手牌：平放收攏，只露出左邊；滑鼠或手指移到哪張，那張就放大露出
+    const n = p.hand.length, hand = h('div', { class: 'hand' });
     p.hand.forEach((c, i) => {
-      const k = i - (n - 1) / 2;
       const can = UI.free() && g.cardTargets(UI.me, c.uid).length > 0;
-      const el = Cards.el(c.id, { uid: c.uid, shop: c.shop, free: c.free, dim: !can, onclick: () => Dlg.cardView(c) });
-      el.style.left = `${20 + W / 2 - cw / 2 + k * sp}px`;
-      el.style.bottom = `${-Math.min(14, k * k * 0.6)}px`;
-      el.style.transform = `rotate(${k * ang}deg)`;
-      el.style.zIndex = i + 1;
-      hand.append(el);
+      const el = Cards.el(c.id, { uid: c.uid, shop: c.shop, copy: c.copy, dim: !can, onclick: () => Dlg.cardView(c) });
+      el.dataset.uid = c.uid; el.style.zIndex = i + 1; hand.append(el);
     });
+    Hand.layout(hand);
     frag.append(hand);
     return frag;
   },
@@ -210,16 +248,11 @@ const Table = {
       else if (pid !== UI.me && UI.isTarget(pid, undefined)) Table.pick({ target: pid });
       return;
     }
-    if (!UI.free()) { toast(UI.g.st.over ? '遊戲已結束' : '還沒輪到你'); return; }
+    if (UI.g.st.over) { toast('遊戲已結束'); return; }
     if (pid === UI.me) Dlg.ownMenu(slot); else Dlg.pieceMenu(pid, slot);
   },
   pick(t) { const m = UI.tmode; UI.tmode = null; m.cb(t); },
 
-  renderFeed() {
-    const f = $('#feed'), e = Feed.cur; if (!f) return;
-    f.innerHTML = '';
-    if (e) f.append(h('div', { class: e.to ? 'private' : '', key: Feed.n }, `${e.icon} ${e.text}`));
-  },
   tick() {
     const t = $('#timer'); if (!t) return;
     const d = UI.g && UI.g.deadline && UI.myTurn() ? Math.max(0, Math.ceil((UI.g.deadline - Date.now()) / 1000)) : null;
@@ -238,10 +271,10 @@ setInterval(() => Table.tick(), 250);
 const MSG_MS = [2000, 1600, 1300, 1100, 1000]; // 依顯示速度，最少 1 秒
 const Feed = {
   q: [], cur: null, busy: false, waiters: [], n: 0, timer: 0,
-  push(ev) { if (ev.kind === 'minor') return; Feed.q.push(ev); if (!Feed.busy) Feed.next(); }, // 次要訊息只進紀錄
+  push(ev) { if (ev.kind === 'hand') Dlg.showHand(ev); if (ev.kind === 'minor') return; Feed.q.push(ev); if (!Feed.busy) Feed.next(); }, // 次要訊息只進紀錄
   next() {
     if (!Feed.q.length) { Feed.busy = false; Feed.waiters.splice(0).forEach(r => r()); return; }
-    Feed.busy = true; Feed.cur = Feed.q.shift(); Feed.n++; Table.renderFeed();
+    Feed.busy = true; Feed.cur = Feed.q.shift(); Feed.n++; 
     Feed.timer = setTimeout(Feed.next, MSG_MS[App.cfg.speed - 1]);
   },
   drain() { return Feed.busy ? new Promise(r => Feed.waiters.push(r)) : Promise.resolve(); },

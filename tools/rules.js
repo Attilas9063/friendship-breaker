@@ -1,0 +1,83 @@
+// 現行規則的檢查：node tools/rules.js
+const vm = require('vm'), fs = require('fs'), path = require('path');
+const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(ctx);
+vm.runInContext(['data','icons','state','rules','ai'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.G=Game;this.S=S;this.C=C;', ctx);
+const { G, S, C } = ctx; let bad = 0;
+const ok = (n, x) => { console.log(x ? '✔' : '✘', n); if (!x) bad++; };
+const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skills: false, io: {} }), st = g.st;
+  st.turn = 0; st.round = 2; st.players.forEach(p => { p.hand = []; p.coins = 50; p.attacksLeft = 2; S.setKing(p, 0); }); return [g, st.players]; };
+(async () => {
+  let g, p, c, ids; const give = (x, id) => { const c = S.newCard(id); x.hand.push(c); return c; }, W = [1, 2, 4, 5, 7, 8, 9];
+  [g, p] = mk(); ok('開局 1 王 4 兵', S.alive(p[0]) === 5 && S.guardSlots(p[0]).length === 4);
+  const price = n => { p[0].pieces = Array.from({ length: n }, (_, i) => ({ king: i === 0 })); return g.recruitPrice(0); };
+  ok('招募價格 1 顆 4、2～4 顆 6、5～7 顆 8、8～9 顆 10', W.map(price).join() === '4,6,6,8,8,10,10'); price(10); ok('10 顆不能再招募', !g.legal(0, { type: 'recruit' }));
+  [g, p] = mk(); c = give(p[0], 'shield'); ok('護盾 4 元，賣 3', g.price(0, 'shield') === 4 && g.sellPrice(c, 0) === 3);
+  ok('散射 5、大風吹 6', g.price(0, 'scatter') === 5 && g.price(0, 'wind') === 6);
+  [g, p] = mk(); await g.attack(0, 1, 2, 0); ok('掉棋子：補抽 1 張', S.alive(p[1]) === 4 && p[1].hand.length === 1);
+  [g, p] = mk(); give(p[1], 'shield'); g.ask = async (t, q) => ({ uid: q.cards[0].uid }); await g.attack(0, 1, 2, 0); ok('被擋下：不補抽', S.alive(p[1]) === 5 && p[1].hand.length === 0);
+  // 結盟
+  [g, p] = mk(); p[0].used.invited = {}; p[0].coins = 0; g.ask = async () => true; await g.act(0, { type: 'ally', target: 1 }); ok('結盟免費', S.allied(g.st, 0, 1)); await g.act(0, { type: 'break', target: 1 }); ok('絕交免費', !S.allied(g.st, 0, 1));
+  ok('國王存活不加分', S.scoreOf(p[0]) === 5);
+  // 收入與職業
+  const inc = async f => { [g, p] = mk(); p[0].skill = null; p[0].coins = 0; f(p[0]); p[0].ai = 'fool'; g.aiTurn = async () => true; await g.playTurn(); return p[0]; };
+  ok('國王存活每輪共 4 金幣（基本 2＋國王 2）', (await inc(() => {})).coins === 4); ok('雇員每顆 +2', (await inc(x => { x.pieces[1].job = 'clerk'; x.pieces[2].job = 'clerk'; })).coins === 8);
+  ok('盜賊多抽 1 張', (await inc(x => { x.pieces[1].job = 'thief'; })).hand.length === 3); ok('戰士攻擊 +1', (await inc(x => { x.pieces[1].job = 'warrior'; })).attackMax === 3);
+  [g, p] = mk(); p[1].pieces[1].job = 'mage'; ok('法師自動抵抗一次', await g.resisted(0, 1, 'steal') === true && await g.resisted(0, 1, 'steal') === false);
+  [g, p] = mk(); p[0].pieces[1].job = 'worker'; c = give(p[0], 'shield');
+  ok('工人不能複製金幣、招募、稅收、搶劫', ['rob', 'coin', 'recruit', 'tax'].every(id => !g.legal(0, { type: 'copy', uid: give(p[0], id).uid }))); p[0].hand = [c];
+  await g.act(0, { type: 'copy', uid: c.uid }); const k = p[0].hand[1]; ok('工人複製一張', p[0].hand.length === 2 && k.id === 'shield' && k.copy); ok('每輪一次、複製品不能賣', !g.legal(0, { type: 'copy', uid: c.uid }) && !g.legal(0, { type: 'sell', uid: k.uid }));
+  { const n = g.st.discard.length; g.spend(p[0], k.uid); ok('複製品用完消滅，不進棄牌堆', g.st.discard.length === n && p[0].hand.length === 1); }
+  // 祭司
+  [g, p] = mk(); p[0].pieces[1].job = 'priest'; p[0].pieces[2].job = 'mage'; await g.destroy(1, 0, 0, 1); await g.destroy(1, 0, 2, 1); await g.act(0, { type: 'raise', i: 0 }); ok('祭司復活國王', S.kingSlot(p[0]) === 0); ok('每輪一次', !g.legal(0, { type: 'raise', i: 0 }));
+  p[0].used.priest = 0; await g.act(0, { type: 'raise', i: 0 }); ok('祭司復活並保留職業', S.jobs(p[0], 'mage') === 1);
+  // 賣小兵
+  [g, p] = mk(); p[0].coins = 0; p[0].pieces[1].job = 'priest'; await g.act(0, { type: 'sellPiece', slot: 2 }); ok('賣小兵 2 元', p[0].coins === 2 && S.alive(p[0]) === 4 && !p[0].grave.length); await g.act(0, { type: 'sellPiece', slot: 1 }); ok('賣職業 3 元', p[0].coins === 5);
+  ok('國王不能賣', !g.legal(0, { type: 'sellPiece', slot: 0 })); p[0].pieces = [null, { king: false }]; ok('最後一顆不能賣', !g.legal(0, { type: 'sellPiece', slot: 1 }));
+  // 搶劫、大風吹
+  [g, p] = mk(); p[1].coins = 9; p[0].coins = 0; await g.resolve(0, 'rob', { target: 1 }); ok('搶劫拿走全部金幣', p[0].coins === 9 && p[1].coins === 0);
+  [g, p] = mk(); give(p[0], 'coin'); give(p[0], 'peek'); give(p[2], 'steal'); await g.wind(); ok('大風吹：全部手牌傳給順時針下一個人', p.map(x => x.hand.length).join() === '0,2,0,1');
+  // 國王技能
+  g = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }); ids = S.deckCards(true).map(c => c.id); p = g.st.players;
+  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 35 種牌', ids.length === 35); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
+  g.st.turn = 0; p[0].coins = 10; const free = g.freeSkills(); let seen; g.ask = async (t, q) => (seen = q.options)[0]; await g.act(0, { type: 'swapSkill' }); ok('換技能 10 元，8 人局給 2 種', free.length === 2 && seen.length === 2 && p[0].skill === seen[0] && p[0].coins === 0);
+  [g, p] = mk(); g = new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }); p = g.st.players; g.st.turn = 0; p[0].coins = 10; g.ask = async (t, q) => (seen = q.options)[1]; await g.act(0, { type: 'swapSkill' }); ok('4 人局 3 選 1', seen.length === 3 && p[0].skill === seen[1]);
+  p[0].coins = 10; p[0].pieces[S.kingSlot(p[0])] = null; ok('國王不在不能換', !g.legal(0, { type: 'swapSkill' }));
+  // ---- v1.7 ----
+  const logs = g => g.st.log.map(e => e.text), seenBy = (g, id) => g.st.log.filter(e => !e.to || e.to.includes(id)).map(e => e.text).join('|');
+  [g, p] = mk(); p[0].coins = 0; await g.resolve(0, 'coin', {}); ok('金幣牌 +5；嘲諷 5、誘餌 3、淨化 5、解除 5', p[0].coins === 5 && ['taunt', 'decoy', 'purify', 'release'].map(x => g.price(0, x)).join() === '5,3,5,5');
+  [g, p] = mk(); p[0].pieces[1].job = 'worker'; ok('工人可以複製紅牌、淨化、解除', ['silence', 'duel', 'purify', 'release'].every(id => { const c = give(p[0], id), r = g.legal(0, { type: 'copy', uid: c.uid }); return r; }));
+  ok('搶劫、招募、金幣、稅收商店不賣', ['rob', 'recruit', 'coin', 'tax'].every(x => g.price(0, x) === null)); ok('開局 2 金幣', new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }).st.players.every(x => x.coins === 2));
+  [g, p] = mk(); g.ask = async (t, q) => q.kind === 'duelPick' ? p[1].hand[0].uid : null; { const b = give(p[0], 'peek'); give(p[1], 'rob'); await g.duel(0, 1, 1, b.uid); } ok('決鬥：不販售的牌算 0', !p[1].pieces[1] && p[0].pieces[1]);
+  // 誘餌
+  [g, p] = mk(); p[1].pieces[3].decoy = true; await g.attack(0, 1, 0, 0); ok('誘餌：國王被打時由誘餌頂替，攻擊者 +1', S.hasKing(p[1]) && !p[1].pieces[3] && p[0].kills === 1);
+  [g, p] = mk(); p[1].pieces[3].decoy = true; give(p[1], 'shield'); g.ask = async (t, q) => q.kind === 'defend' ? { uid: q.cards[0].uid } : null; await g.attack(0, 1, 0, 0); ok('誘餌：被擋下時不會用掉', p[1].pieces[3]?.decoy && S.alive(p[1]) === 5);
+  [g, p] = mk(); p[1].pieces[3].decoy = true; await g.inspect(0, 1, 3, false); ok('誘餌：窺探不再騙人', g.st.marks[0].result === 'guard' && p[1].pieces[3].decoy);
+  [g, p] = mk(); p[1].pieces[3].decoy = true; g.ask = async (t, q) => q.kind === 'duelPick' ? p[1].hand[0].uid : null; { const b = give(p[0], 'duel'); give(p[1], 'peek'); await g.duel(0, 1, 1, b.uid); } ok('誘餌：決鬥輸了也頂替', p[1].pieces[1] && !p[1].pieces[3]);
+  // 淨化、解除
+  [g, p] = mk(); c = give(p[0], 'purify'); ok('沒有負面效果時不能用淨化', !g.cardTargets(0, c.uid).length); p[0].now = { disarm: true, limit: true }; p[0].attacksLeft = 0; p[0].attackMax = 2; await g.act(0, { type: 'play', uid: c.uid });
+  ok('淨化：恢復攻擊次數、補抽跳過的牌', p[0].attacksLeft === 2 && p[0].hand.length === 2 && !p[0].now.disarm);
+  [g, p] = mk(); c = give(p[1], 'purify'); p[1].fx.disarm = true; g.ask = async (t, q) => q.options.find(o => o.id === 'purify')?.uid; await g.resolve(0, 'silence', { target: 1 }); ok('被沉默時跳出淨化，擋下並消除其他負面效果', !p[1].fx.silence && !p[1].fx.disarm && !p[1].hand.length);
+  [g, p] = mk(); c = give(p[1], 'purify'); g.ask = async (t, q) => q.options[0].uid; await g.resolve(0, 'disarm', { target: 1 }); ok('被繳械時不跳出淨化', p[1].fx.disarm && p[1].hand.length === 1);
+  [g, p] = mk(); c = give(p[0], 'release'); ok('沒有通緝嘲諷時不能用解除', !g.cardTargets(0, c.uid).length); g.st.taunts = [{ by: 1, target: 0, seq: 1 }, { by: 2, target: 2, seq: 2 }]; await g.act(0, { type: 'play', uid: c.uid }); ok('解除：全場取消', !g.st.taunts.length);
+  // 謹慎
+  const sk = (x, id) => { g.st.skillsOn = true; x.skill = id; x.used = {}; };
+  [g, p] = mk(); sk(p[1], 'caution'); g.ask = async (t, q) => q.options?.[0]?.uid; ok('謹慎：每輪擋一張指定的紅牌', await g.resisted(0, 1, 'rob') === true && await g.resisted(0, 1, 'rob') === false); ok('謹慎：對方只看到「抵抗」，看不到謹慎', seenBy(g, 0).includes('用「抵抗」擋下') && !seenBy(g, 0).includes('謹慎') && !seenBy(g, 2).includes('謹慎') && seenBy(g, 1).includes('謹慎'));
+  [g, p] = mk(); sk(p[1], 'caution'); let asked = 0; g.ask = async () => (asked++, 'caution'); p.forEach((x, i) => { x.coins = 3; for (let k = 0; k <= i; k++) give(x, 'peek'); });
+  await g.resolve(0, 'wind', {}); await g.resolve(0, 'tax', {}); await g.resolve(3, 'taunt', {}); ok('大風吹、稅收、嘲諷：謹慎也不能擋、不會詢問', asked === 0 && p.map(x => x.hand.length).join() === '4,1,2,3' && p[1].coins === 2 && g.focus(1) === 3);
+  [g, p] = mk(); sk(p[1], 'caution'); g.ask = async (t, q) => q.kind === 'defend' ? { uid: 'caution' } : null; await g.resolve(0, 'scatter', { slot: 2 }); ok('謹慎擋散射，對方看到「護盾」', p[1].pieces[2] && !p[2].pieces[2] && seenBy(g, 0).includes('用「護盾」擋下') && !seenBy(g, 0).includes('謹慎'));
+  [g, p] = mk(); sk(p[1], 'caution'); ok('謹慎不能擋一般攻擊', !g.defendOptions(1, 0, 2).cards.length);
+  // 堅韌
+  [g, p] = mk(); sk(p[1], 'tough'); await g.attack(0, 1, 0, 0); ok('堅韌：公開兇手的國王', [0, 1, 2, 3].every(i => S.view(g.st, i).marks.some(m => m.target === 0 && m.slot === 0 && m.result === 'king')));
+  g.swapKing(p[0], 2); g.sync(); g.swapKing(p[0], 0); ok('國王移動後就不再顯示（移回來也不會）', !S.view(g.st, 2).marks.length);
+  // 魁儡
+  const pp = async job => { [g, p] = mk(); sk(p[0], 'puppet'); p[0].attackMax = 2; p[0].coins = 0; await g.act(0, { type: 'skill', job }); return p[0]; };
+  ok('魁儡當戰士：立刻多 1 次攻擊', (await pp('warrior')).attacksLeft === 3); ok('每輪一次', !g.legal(0, { type: 'skill', job: 'clerk' })); ok('魁儡當雇員 +2', (await pp('clerk')).coins === 2); ok('魁儡當盜賊抽 1', (await pp('thief')).hand.length === 1);
+  await pp('shieldman'); await g.attack(1, 0, 2, 1); const a1 = S.alive(p[0]); await g.attack(1, 0, 2, 1); ok('魁儡當盾兵：擋一次', a1 === 5 && S.alive(p[0]) === 4);
+  await pp('mage'); ok('魁儡當法師：抵抗一次', await g.resisted(1, 0, 'steal') === true && await g.resisted(1, 0, 'steal') === false);
+  await pp('priest'); p[0].grave.push({ slot: 9, job: null }); p[0].pieces[4] = null; ok('魁儡當祭司可以復活', g.legal(0, { type: 'raise', i: 0 })); p[0].pieces[1].job = p[0].pieces[2].job = 'mage'; p[0].kingJob = 'mage'; ok('不佔職業上限', S.jobCount(p[0], 'mage') === 2 && S.jobs(p[0], 'mage') === 3);
+  // 洞察
+  [g, p] = mk(); sk(p[0], 'insight'); give(p[1], 'peek'); give(p[1], 'rob'); await g.act(0, { type: 'skill', target: 1 }); ok('洞察：只有自己看到全部手牌', seenBy(g, 0).includes('窺探、搶劫') && !seenBy(g, 2).includes('窺探、搶劫'));
+  { const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), ver = /VERSION = 'v([\d.]+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8'))[1], q = [...html.matchAll(/(?:src|href)="(?:js|css)[^"]*"/g)].map(m => m[0]);
+    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 13 && q.every(x => x.endsWith(`?v=${ver}"`))); }
+  console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0);
+})();
