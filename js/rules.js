@@ -227,7 +227,7 @@ class Game {
       case 'player': return others.filter(o => !S.truced(st, pid, o.id)).map(o => ({ target: o.id }));
       case 'ownGuard': return S.hasKing(p) ? S.guardSlots(p).map(s => ({ slot: s })) : [];
       case 'standGuard': return S.hasKing(p) ? S.guardSlots(p).filter(s => !p.pieces[s].stand).map(s => ({ slot: s })) : [];
-      case 'duelPlayer': return p.attacksLeft > 0 ? others.filter(o => this.attackable(pid, o.id) && S.alive(o) >= 2).map(o => ({ target: o.id })) : []; // 剩 1 顆的人不會掉棋子，不能選
+      case 'duelPlayer': return p.attacksLeft > 0 ? others.filter(o => this.attackable(pid, o.id)).map(o => ({ target: o.id })) : [];
       case 'roulette': return st.round > 1 && others.length ? [{}] : [];
       case 'convertSlot': return S.alive(p) < C.MAX_PIECES ? others.filter(o => S.alive(o) >= 2).flatMap(o => S.pieceSlots(o).filter(s => !o.pieces[s].fresh).map(s => ({ target: o.id, slot: s }))) : [];
       case 'other': return others.map(o => ({ target: o.id }));
@@ -289,7 +289,7 @@ class Game {
         if (!this.P(a.target).pieces[a.slot]) return '這個位置沒有棋子';
         break;
       }
-      case 'play': if (p.now && p.now.silence) return '你被沉默，這回合不能使用手牌'; { const c = p.hand.find(x => x.uid === a.uid); if (c && CARD[c.id].color === 'black') return st.round === 1 ? '第一輪不能使用' : p.now && p.now.disarm ? '你被繳械，不能決鬥' : p.attacksLeft <= 0 ? '本回合攻擊次數已用完' : '沒有可以決鬥的對手（盟友、停戰、只剩 1 顆棋子的人不能選）'; if (c && c.id === 'purify') return '你現在沒有被繳械或限制'; if (c && c.id === 'release') return '現在沒有通緝或嘲諷'; } return '目前沒有合法目標';
+      case 'play': if (p.now && p.now.silence) return '你被沉默，這回合不能使用手牌'; { const c = p.hand.find(x => x.uid === a.uid); if (c && CARD[c.id].color === 'black') return st.round === 1 ? '第一輪不能使用' : p.now && p.now.disarm ? '你被繳械，不能決鬥' : p.attacksLeft <= 0 ? '本回合攻擊次數已用完' : '沒有可以決鬥的對手（盟友、停戰的人不能選）'; if (c && c.id === 'purify') return '你現在沒有被繳械或限制'; if (c && c.id === 'release') return '現在沒有通緝或嘲諷'; } return '目前沒有合法目標';
       case 'skill': {
         const sk = SKILL[p.skill];
         if (!S.hasKing(p)) return '你的國王不在，不能用國王技能';
@@ -637,7 +637,7 @@ class Game {
     for (let i = 0; i < list.length; i++) for (const s of picks[i]) await this.destroy(credit, list[i].id, s, credit, true);
     this.checkEnd();
   }
-  // 決鬥：各骰一顆，小的失去一半棋子（無條件捨去），平手重骰
+  // 決鬥：各骰一顆，小的失去一半棋子（無條件進位），平手重骰
   async duel(pid, tid) {
     const p = this.P(pid), t = this.P(tid), vs = `${p.name} 對 ${t.name}`;
     p.attacksLeft--;
@@ -649,11 +649,11 @@ class Game {
       await this.showDice('🤺 平手，重骰！', [pid, tid].map(id => ({ id, n: n[id], note: '平手' })));
       title = '🤺 決鬥：平手重骰';
     }
-    const win = n[pid] > n[tid] ? pid : tid, lose = win === pid ? tid : pid, k = Math.floor(S.alive(this.P(lose)) / 2);
-    await this.showDice(`🤺 ${this.name(win)} 贏了決鬥！`, [pid, tid].map(id => ({ id, n: n[id], bad: id === lose, note: id === win ? '勝' : k ? `失去 ${k} 顆棋子` : '只剩 1 顆，不用掉' })));
-    this.emit(`${this.name(win)} 贏了決鬥，${this.name(lose)} ${k ? `失去 ${k} 顆棋子` : '只剩 1 顆棋子，不用掉'}`, '🤺');
+    const win = n[pid] > n[tid] ? pid : tid, lose = win === pid ? tid : pid, k = Math.ceil(S.alive(this.P(lose)) / 2);
+    await this.showDice(`🤺 ${this.name(win)} 贏了決鬥！`, [pid, tid].map(id => ({ id, n: n[id], bad: id === lose, note: id === win ? '勝' : `失去 ${k} 顆棋子` })));
+    this.emit(`${this.name(win)} 贏了決鬥，${this.name(lose)} 失去 ${k} 顆棋子`, '🤺');
     await this.lose(win, [{ id: lose, n: k }]);
-    this.compensate(tid, lose === tid && k > 0);
+    this.compensate(tid, lose === tid);
   }
   // 死亡輪盤：全部人各骰一顆，比提出者小的各失去一顆
   async roulette(pid) {

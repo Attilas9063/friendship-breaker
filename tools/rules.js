@@ -54,10 +54,11 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     ok('4 人 228 張、8 人 452 張，黑色牌各固定 2 張', all(n4).length === 228 && all(n8).length === 452 && [n4, n8].every(s => cnt(s, 'duel') === 2 && cnt(s, 'roulette') === 2));
     [g, p] = mk(); ok('黑色牌：商店 10 金幣、賣 9、狡詐不能用', ['duel', 'roulette'].every(x => g.price(0, x) === 10 && g.sellPrice({ id: x }) === 9 && !g.trickCards().includes(x)));
     p[0].pieces[1].job = 'worker'; ok('黑色牌不能複製', ['duel', 'roulette'].every(x => !g.legal(0, { type: 'copy', uid: give(p[0], x).uid })));
-    [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; dice(g, [3, 3, 5, 2], { 1: [1, 3] }); c = give(p[0], 'duel'); await g.act(0, { type: 'play', uid: c.uid, target: 1 });
-    ok('決鬥：平手重骰，5 顆的輸家掉自己選的 2 顆，算 2 擊殺、1 次攻擊，法師和抵抗擋不了', S.alive(p[1]) === 3 && !p[1].pieces[1] && !p[1].pieces[3] && p[0].kills === 2 && p[0].attacksLeft === 1 && p[1].hand.length === 2);
-    [g, p] = mk(); p[0].pieces = [{ king: true }]; dice(g, [1, 6]); await g.duel(0, 1); ok('決鬥：剩 1 顆的人輸了不用掉', S.alive(p[0]) === 1 && !p[1].kills);
-    [g, p] = mk(); p[1].pieces = [{ king: true }]; c = give(p[0], 'duel'); g.st.alliances.push({ a: 0, b: 2 }); ok('決鬥：不能找盟友、剩 1 顆的人', g.cardTargets(0, c.uid).map(t => t.target).join() === '3');
+    [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; dice(g, [3, 3, 5, 2], { 1: [1, 3, 4] }); c = give(p[0], 'duel'); await g.act(0, { type: 'play', uid: c.uid, target: 1 });
+    ok('決鬥：平手重骰，5 顆的輸家掉自己選的 3 顆，算 3 擊殺、1 次攻擊，法師和抵抗擋不了', S.alive(p[1]) === 2 && !p[1].pieces[1] && !p[1].pieces[3] && !p[1].pieces[4] && p[0].kills === 3 && p[0].attacksLeft === 1 && p[1].hand.length === 2);
+    { const r = []; for (let n = 1; n <= 10; n++) { [g, p] = mk(); p[1].pieces = Array.from({ length: n }, (_, i) => ({ king: i === 0 })); dice(g, [6, 1]); try { await g.duel(0, 1); } catch (e) {} r.push(p[0].kills); if (n === 1) ok('決鬥：剩 1 顆的人輸了就出局', g.st.over); }
+      ok('決鬥：1～10 顆分別掉 1,1,2,2,3,3,4,4,5,5', r.join() === '1,1,2,2,3,3,4,4,5,5'); }
+    [g, p] = mk(); p[1].pieces = [{ king: true }]; c = give(p[0], 'duel'); g.st.alliances.push({ a: 0, b: 2 }); ok('決鬥：不能找盟友，剩 1 顆的人可以', g.cardTargets(0, c.uid).map(t => t.target).join() === '1,3');
     p[0].attacksLeft = 0; ok('決鬥：沒有攻擊次數不能用', !g.cardTargets(0, c.uid).length);
     [g, p] = mk(); c = give(p[0], 'roulette'); g.st.round = 1; ok('死亡輪盤：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; g.st.alliances.push({ a: 0, b: 1 }); dice(g, [4, 1, 4, 3], { 1: [2], 3: [4] });
     await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2);

@@ -183,8 +183,9 @@ const AI = {
   },
 
   duelTarget(g, pid, v, L) { // 棋子最多的對手；自己會輸比較多就不打
-    const me = v.players[pid], half = p => Math.floor(p.alive / 2);
-    const t = g.targets(pid, 'duelPlayer').map(t => v.players[t.target]).sort((a, b) => b.alive - a.alive)[0];
+    const me = v.players[pid], half = p => Math.ceil(p.alive / 2);
+    if (L >= 2 && me.alive === 1) return null; // 輸了就出局，不賭
+    const t = g.targets(pid, 'duelPlayer').map(t => v.players[t.target]).filter(p => AI.safeKill(g, pid, v, p.id)).sort((a, b) => b.alive - a.alive)[0];
     return t && (L <= 1 || half(t) >= half(me)) ? t.id : null;
   },
   expansion(g, pid, v, L, m, tgt, hand, playable, tryA) {
