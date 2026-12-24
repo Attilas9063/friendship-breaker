@@ -44,7 +44,7 @@ const ok = (c, m) => OLD.some(x => m.startsWith(x)) || console.log((c ? '✔ ' :
   // 價格與牌組
   ok(g.price(0, 'resist') === 4 && g.price(0, 'investigate') === 5 && g.price(0, 'tax') === null && g.price(0, 'spy') === null, '完整牌組商店：抵抗 4、調查 5、稅收不賣、間諜刪除');
   // v0.5.2：號召、商店牌賣價、破壞自選、不能行動的原因
-  ok(g.sellPrice({ id: 'recruit', paid: 2 }) === 1 && g.sellPrice({ id: 'recruit' }) === 4, '商店牌賣價＝實付 -1，牌庫牌照原價');
+  ok(g.sellPrice({ id: 'peek', paid: 2 }) === 1 && g.sellPrice({ id: 'peek' }) === 2, '商店牌賣價＝實付 -1，牌庫牌照原價');
   st.turn = 1; P(1).now = {}; P(2).hand = []; P(2).skill = null; const sh2 = give(2, 'shield'); give(2, 'truce'); give(2, 'wind'); give(2, 'coin');
   const sb = give(1, 'sabotage'); await g.act(1, { type: 'play', uid: sb.uid, target: 2 });
   ok(P(2).hand.length === 2 && P(2).hand.includes(sh2), '破壞：目標棄 2 張，AI 保留藍牌');
@@ -104,8 +104,6 @@ async function d2() {
   P(0).hand = []; await g.attack(1, 0, 4, 1); ok(ctx.S.alive(P(0)) === 4, '盾兵每輪一次');
   P(0).pieces[3].job = 'priest'; P(0).pieces[3].king = false; await g.attack(1, 0, 2, 1);
   st.turn = 0; P(0).used.priest = 0; await g.act(0, { type: 'raise', i: P(0).grave.length - 1 }); ok(P(0).pieces[2] && P(0).pieces[2].job === 'warrior', '祭司：復活選的棋子，保留職業');
-  P(0).pieces[3].job = 'thief'; const fr = give(0, 'recruit'); await g.act(0, { type: 'thief', uid: fr.uid }); await g.act(0, { type: 'play', uid: fr.uid });
-  ok(P(0).hand.includes(fr) && !fr.free, '盜賊：免費的牌打出後回到手上');
   // 職業上限、升級價格、職業不會過期
   reset(); P(0).coins = 50; await g.act(0, { type: 'upgrade', slot: 1, job: 'warrior' }); await g.act(0, { type: 'upgrade', slot: 2, job: 'warrior' });
   ok(!g.legal(0, { type: 'upgrade', slot: 3, job: 'warrior' }) && g.whyNot(0, { type: 'upgrade', slot: 3, job: 'warrior' }).includes('最多 2'), '同職業最多 2 顆');
@@ -113,7 +111,7 @@ async function d2() {
   ok(P(0).pieces[1].job === 'warrior', '職業不會過期');
   P(0).pieces[1] = null; P(0).pieces[2] = null; ok(g.upgradePrice(0) === 5, '升級價格＝5＋場上職業數（死光回到 5）');
   // 招募按鈕：價格＝手下數 +1；新棋子保護一輪
-  reset(); P(0).coins = 20; ok(g.recruitPrice(0) === 5 && g.price(0, 'recruit') === null, '招募價格＝手下數 +1（開局 5），商店不賣招募卡');
+  reset(); P(0).coins = 20; ok(g.recruitPrice(0) === 5, '招募價格＝手下數 +1（開局 5）');
   P(0).pieces = [{ king: true }, null, null, null, null]; ok(g.recruitPrice(0) === 1, '手下 0 顆時招募 1 金幣');
   await g.act(0, { type: 'recruit' }); await g.act(0, { type: 'recruit' }); ok(P(0).coins === 17 && ctx.S.alive(P(0)) === 3, '招募 1、2 金幣');
   st.turn = 1; P(1).attacksLeft = 2; ok(!g.legal(1, { type: 'attack', target: 0, slot: 1 }), '新棋子：到主人下回合前不能被攻擊');

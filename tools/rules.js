@@ -24,7 +24,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   ok('盜賊多抽 1 張', (await inc(x => { x.pieces[1].job = 'thief'; })).hand.length === 3); ok('戰士攻擊 +1', (await inc(x => { x.pieces[1].job = 'warrior'; })).attackMax === 3);
   [g, p] = mk(); p[1].pieces[1].job = 'mage'; ok('法師自動抵抗一次', await g.resisted(0, 1, 'steal') === true && await g.resisted(0, 1, 'steal') === false);
   [g, p] = mk(); p[0].pieces[1].job = 'worker'; c = give(p[0], 'shield');
-  ok('工人不能複製金幣、招募、稅收、搶劫', ['rob', 'coin', 'recruit', 'tax'].every(id => !g.legal(0, { type: 'copy', uid: give(p[0], id).uid }))); p[0].hand = [c];
+  ok('工人不能複製金幣、稅收、搶劫', ['rob', 'coin', 'tax'].every(id => !g.legal(0, { type: 'copy', uid: give(p[0], id).uid }))); p[0].hand = [c];
   await g.act(0, { type: 'copy', uid: c.uid }); const k = p[0].hand[1]; ok('工人複製一張', p[0].hand.length === 2 && k.id === 'shield' && k.copy); ok('每輪一次、複製品不能賣', !g.legal(0, { type: 'copy', uid: c.uid }) && !g.legal(0, { type: 'sell', uid: k.uid }));
   { const n = g.st.discard.length; g.spend(p[0], k.uid); ok('複製品用完消滅，不進棄牌堆', g.st.discard.length === n && p[0].hand.length === 1); }
   // 祭司
@@ -38,7 +38,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   [g, p] = mk(); give(p[0], 'coin'); give(p[0], 'peek'); give(p[2], 'steal'); await g.wind(); ok('大風吹：全部手牌傳給順時針下一個人', p.map(x => x.hand.length).join() === '0,2,0,1');
   // 國王技能
   g = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }); ids = S.deckCards(true).map(c => c.id); p = g.st.players;
-  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 35 種牌', ids.length === 35); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
+  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 34 種牌、沒有招募卡、每人權重 57', ids.length === 34 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 57); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
   g.st.turn = 0; p[0].coins = 10; const free = g.freeSkills(); let seen; g.ask = async (t, q) => (seen = q.options)[0]; await g.act(0, { type: 'swapSkill' }); ok('換技能 10 元，8 人局給 2 種', free.length === 2 && seen.length === 2 && p[0].skill === seen[0] && p[0].coins === 0);
   [g, p] = mk(); g = new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }); p = g.st.players; g.st.turn = 0; p[0].coins = 10; g.ask = async (t, q) => (seen = q.options)[1]; await g.act(0, { type: 'swapSkill' }); ok('4 人局 3 選 1', seen.length === 3 && p[0].skill === seen[1]);
   p[0].coins = 10; p[0].pieces[S.kingSlot(p[0])] = null; ok('國王不在不能換', !g.legal(0, { type: 'swapSkill' }));
@@ -46,7 +46,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   const logs = g => g.st.log.map(e => e.text), seenBy = (g, id) => g.st.log.filter(e => !e.to || e.to.includes(id)).map(e => e.text).join('|');
   [g, p] = mk(); p[0].coins = 0; await g.resolve(0, 'coin', {}); ok('金幣牌 +5；嘲諷 5、誘餌 3、淨化 5、解除 5', p[0].coins === 5 && ['taunt', 'decoy', 'purify', 'release'].map(x => g.price(0, x)).join() === '5,3,5,5');
   [g, p] = mk(); p[0].pieces[1].job = 'worker'; ok('工人可以複製紅牌、淨化、解除', ['silence', 'duel', 'purify', 'release'].every(id => { const c = give(p[0], id), r = g.legal(0, { type: 'copy', uid: c.uid }); return r; }));
-  ok('搶劫、招募、金幣、稅收商店不賣', ['rob', 'recruit', 'coin', 'tax'].every(x => g.price(0, x) === null)); ok('開局 2 金幣', new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }).st.players.every(x => x.coins === 2));
+  ok('搶劫、金幣、稅收商店不賣', ['rob', 'coin', 'tax'].every(x => g.price(0, x) === null)); ok('開局 2 金幣', new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }).st.players.every(x => x.coins === 2));
   [g, p] = mk(); g.ask = async (t, q) => q.kind === 'duelPick' ? p[1].hand[0].uid : null; { const b = give(p[0], 'peek'); give(p[1], 'rob'); await g.duel(0, 1, 1, b.uid); } ok('決鬥：不販售的牌算 0', !p[1].pieces[1] && p[0].pieces[1]);
   // 誘餌
   [g, p] = mk(); p[1].pieces[3].decoy = true; await g.attack(0, 1, 0, 0); ok('誘餌：國王被打時由誘餌頂替，攻擊者 +1', S.hasKing(p[1]) && !p[1].pieces[3] && p[0].kills === 1);

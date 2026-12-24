@@ -3,7 +3,7 @@ const AI = {
   init(level) { return { level, known: {}, last: null, noKing: {}, spy: {}, skills: {}, exposed: false, grudge: {}, lastAttacker: null, stamp: -1, buys: 0 }; },
   lv(g, pid) { return ['fool', 'dumb', 'normal', 'smart', 'crazy'].indexOf(g.ai[pid].level); },
   rnd(p) { return Math.random() < p; },
-  val: { shield: 9, double: 6, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 3, disguise: 5, recruit: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1,
+  val: { shield: 9, double: 6, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 3, disguise: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1,
     resist: 6, convert: 5, rob: 5, duel: 4, wanted: 4, disarm: 4, sabotage: 4, bounty: 3, tax: 3, silence: 3, virus: 3, decoy: 3, intel: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, replace: 2, investigate: 1 },
   JOB_PICK: ['warrior', 'shieldman', 'mage', 'priest', 'thief', 'clerk', 'worker'],
 
@@ -124,8 +124,7 @@ const AI = {
     }
     // 錢很多時換國王技能
     if (L >= 2 && me.coins >= C.SWAP_SKILL + 8 && AI.rnd(0.1) && (x = tryA({ type: 'swapSkill' }))) return x;
-    // 招募：牌庫抽到的招募卡免費；招募按鈕價格＝手下數 +1
-    if (L >= 1 && (x = playable('recruit')) && x.t.length) return { type: 'play', uid: x.c.uid };
+    // 招募按鈕：價格依棋子數
     if (L >= 2 && (me.alive <= 2 || (L >= 4 && g.recruitPrice(pid) <= Math.max(3, me.coins - 6))) && (x = tryA({ type: 'recruit' }))) return x;
     // 替身：國王活著、還沒指定替身
     if (L >= 1 && me.pieces.includes('king') && !me.stands.length && (x = playable('double')) && x.t.length) return { type: 'play', uid: x.c.uid, slot: S.pick(x.t).slot };

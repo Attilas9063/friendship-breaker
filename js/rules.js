@@ -254,7 +254,6 @@ class Game {
     const p = this.P(pid), d = CARD[id];
     if (d.target === 'respond') return [];
     if (id === 'replace') return p.hand.length >= 1 + own ? [{}] : [];
-    if (id === 'recruit') return S.alive(p) < C.MAX_PIECES ? [{}] : [];
     if (id === 'wind') return this.st.players.some(o => o.hand.length > (o.id === pid ? own : 0)) ? [{}] : [];
     if (id === 'duel' && p.hand.length < 1 + own) return [];
     return this.targets(pid, d.target);
@@ -473,11 +472,6 @@ class Game {
       case 'peek': await this.inspect(pid, a.target, a.slot, false); break;
       case 'reveal': await this.inspect(pid, a.target, a.slot, true); break;
       case 'swap': this.swapKing(p, a.slot); this.tellAI(null, { type: 'moved', target: pid }); break;
-      case 'recruit': {
-        this.addPiece(p, { king: false, fresh: C.FRESH });
-        this.emit(`${p.name} 招募了一顆小兵`, '➕');
-        break;
-      }
       case 'steal': {
         const t = this.P(a.target), c = t.hand.splice(Math.floor(Math.random() * t.hand.length), 1)[0];
         p.hand.push(c);

@@ -2,7 +2,7 @@
 const ICON = {
   cards: {
     shield: '🛡️', double: '🎎', disguise: '🎭', curtain: '🕶️', frame: '👉', counter: '↩️', coin: '🪙',
-    peek: '👀', reveal: '📢', swap: '🔄', recruit: '➕', steal: '🫳', truce: '🕊️', scatter: '💫', wind: '🌬️',
+    peek: '👀', reveal: '📢', swap: '🔄', steal: '🫳', truce: '🕊️', scatter: '💫', wind: '🌬️',
     bounty: '🎯', spy: '🕵', investigate: '🔍', disarm: '🚫', limit: '⛓️', silence: '🤐', taunt: '😜',
     sabotage: '🔨', virus: '🃏', rob: '💰', tax: '🧾', divide: '💔', decoy: '🪆', purify: '💧', release: '🔓', shuffle: '🔀', intel: '🗂️',
     replace: '♻️', resist: '✋', wanted: '📜', duel: '🤺', convert: '🧲',

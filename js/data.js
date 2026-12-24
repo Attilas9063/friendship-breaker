@@ -4,7 +4,7 @@ const C = {
   ATTACKS: 2, START_PIECES: 5, MAX_PIECES: 10, REVIVE_COST: 10, ALLY_COST: 0, BREAK_COST: 0,
   SELL: true, UPGRADE: true, COMP_BLOCKED: false, // 可賣牌、有職業升級、沒掉棋子不補抽
   SKILLS: true, KING_SCORE: 0, FRESH: false, RAISE_MAX: 10, // FRESH：新棋子保護一輪；RAISE_MAX：祭司復活的棋子上限
-  NO_COPY: ['coin', 'recruit', 'tax', 'rob'], CLERK: 2, SWAP_SKILL: 10, SELL_PIECE: 2, SELL_JOB: 3, // NO_COPY：工人不能複製的牌；CLERK：雇員每輪金幣
+  NO_COPY: ['coin', 'tax', 'rob'], CLERK: 2, SWAP_SKILL: 10, SELL_PIECE: 2, SELL_JOB: 3, // NO_COPY：工人不能複製的牌；CLERK：雇員每輪金幣
   RECRUIT: [[1, 4], [4, 6], [7, 8], [9, 10]], // 招募價格：棋子數（含國王）到幾顆為止、多少金幣
   // SKILLS：國王技能總開關（改 true 就全部加回來）；國王存活加分（舊版 1）
   TURN_TIME: 60, COIN_CARD: 5, // TURN_TIME：預設思考時間，開局可改（0＝不限時）
@@ -25,7 +25,6 @@ const CARDS = [
   { id: 'peek', no: '302', name: '窺探', color: 'green', price: 3, weight: 3, target: 'anySlot', desc: '偷看一個位置，只有你知道。' },
   { id: 'reveal', no: '201', name: '揭露', color: 'red', price: 3, weight: 2, target: 'anySlot', desc: '公開一個位置，所有人都看到。' },
   { id: 'swap', no: '303', name: '換位', color: 'green', price: 3, weight: 3, target: 'ownGuard', desc: '自己的國王與一顆小兵互換位置。' },
-  { id: 'recruit', no: '304', name: '招募', color: 'green', price: 5, weight: 3, target: 'none', noShop: true, desc: '免費補一顆小兵（最多 10 顆）。商店不賣，想花錢招募請按「招募」按鈕。' },
   { id: 'steal', no: '202', name: '奪取', color: 'red', price: 3, weight: 2, target: 'handPlayer', desc: '隨機拿走目標的一張手牌。' },
   { id: 'truce', no: '203', name: '停戰', color: 'red', price: 3, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。' },
   { id: 'scatter', no: '204', name: '散射', color: 'red', price: 5, weight: 1, target: 'slotNo', desc: '攻擊所有對手的同一個號位，每人各自防禦。算 1 次攻擊。' },
@@ -51,7 +50,7 @@ const CARDS = [
   { id: 'decoy', no: '305', name: '誘餌', color: 'green', price: 3, weight: 1, target: 'decoyGuard', desc: '偷偷指定自己的一顆小兵：下次有棋子確定要被打掉時，改由這顆頂替倒下。' },
   { id: 'replace', no: '306', name: '替換', color: 'green', price: 2, weight: 2, target: 'none', desc: '丟掉任意張手牌，從公共牌區抽回同樣張數。' },
 ];
-const copyable = c => !C.NO_COPY.includes(c.id); // 工人可以複製：金幣、招募、稅收、搶劫除外
+const copyable = c => !C.NO_COPY.includes(c.id); // 工人可以複製：金幣、稅收、搶劫除外
 const CARD = Object.fromEntries(CARDS.map(c => [c.id, c]));
 
 const duelValue = c => (CARD[c.id].noShop ? 0 : CARD[c.id].price); // 決鬥比大小
@@ -95,8 +94,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.0';
+const VERSION = 'v2.1';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.1', body: '刪除「招募」卡牌，補小兵統一用「招募」按鈕（價格不變）。現在共 34 種牌。' },
   { date: '2026-12-25', title: 'v2.0', body: '快打版成為正式版，取代舊版 v0.8.1。規則和 v1.10 相同。' },
   { date: '2026-12-25', title: 'v1.10', body: '有新版時會自動更新；玩到一半不會打斷，結束後會提示。洗牌換圖示 🃏。' },
   { date: '2026-12-25', title: 'v1.9', body: '開局改成 2 金幣（第一回合領收入後是 6）。搶劫商店不賣，只能抽到。升級職業、賣掉小兵、升為國王會再確認一次。換掉黑幕、窺探、離間的圖示，其他線條圖示改成彩色。決鬥時，商店不賣的牌算 0。' },
