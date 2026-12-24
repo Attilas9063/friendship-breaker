@@ -637,7 +637,7 @@ class Game {
     for (let i = 0; i < list.length; i++) for (const s of picks[i]) await this.destroy(credit, list[i].id, s, credit, true);
     this.checkEnd();
   }
-  // 決鬥：各骰一顆，小的失去一半棋子（無條件進位），平手重骰
+  // 決鬥：各骰一顆，小的失去一半棋子（無條件進位），平手重骰；黑色牌掉棋子都不補抽
   async duel(pid, tid) {
     const p = this.P(pid), t = this.P(tid), vs = `${p.name} 對 ${t.name}`;
     p.attacksLeft--;
@@ -653,7 +653,6 @@ class Game {
     await this.showDice(`🤺 ${this.name(win)} 贏了決鬥！`, [pid, tid].map(id => ({ id, n: n[id], bad: id === lose, note: id === win ? '勝' : `失去 ${k} 顆棋子` })));
     this.emit(`${this.name(win)} 贏了決鬥，${this.name(lose)} 失去 ${k} 顆棋子`, '🤺');
     await this.lose(win, [{ id: lose, n: k }]);
-    this.compensate(tid, lose === tid);
   }
   // 死亡輪盤：全部人各骰一顆，比提出者小的各失去一顆
   async roulette(pid) {

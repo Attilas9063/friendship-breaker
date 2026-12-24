@@ -55,13 +55,13 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     [g, p] = mk(); ok('黑色牌：商店 10 金幣、賣 9、狡詐不能用', ['duel', 'roulette'].every(x => g.price(0, x) === 10 && g.sellPrice({ id: x }) === 9 && !g.trickCards().includes(x)));
     p[0].pieces[1].job = 'worker'; ok('黑色牌不能複製', ['duel', 'roulette'].every(x => !g.legal(0, { type: 'copy', uid: give(p[0], x).uid })));
     [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; dice(g, [3, 3, 5, 2], { 1: [1, 3, 4] }); c = give(p[0], 'duel'); await g.act(0, { type: 'play', uid: c.uid, target: 1 });
-    ok('決鬥：平手重骰，5 顆的輸家掉自己選的 3 顆，算 3 擊殺、1 次攻擊，法師和抵抗擋不了', S.alive(p[1]) === 2 && !p[1].pieces[1] && !p[1].pieces[3] && !p[1].pieces[4] && p[0].kills === 3 && p[0].attacksLeft === 1 && p[1].hand.length === 2);
+    ok('決鬥：平手重骰，5 顆的輸家掉自己選的 3 顆，算 3 擊殺、1 次攻擊，法師和抵抗擋不了，不補抽', S.alive(p[1]) === 2 && !p[1].pieces[1] && !p[1].pieces[3] && !p[1].pieces[4] && p[0].kills === 3 && p[0].attacksLeft === 1 && p[1].hand.length === 1);
     { const r = []; for (let n = 1; n <= 10; n++) { [g, p] = mk(); p[1].pieces = Array.from({ length: n }, (_, i) => ({ king: i === 0 })); dice(g, [6, 1]); try { await g.duel(0, 1); } catch (e) {} r.push(p[0].kills); if (n === 1) ok('決鬥：剩 1 顆的人輸了就出局', g.st.over); }
       ok('決鬥：1～10 顆分別掉 1,1,2,2,3,3,4,4,5,5', r.join() === '1,1,2,2,3,3,4,4,5,5'); }
     [g, p] = mk(); p[1].pieces = [{ king: true }]; c = give(p[0], 'duel'); g.st.alliances.push({ a: 0, b: 2 }); ok('決鬥：不能找盟友，剩 1 顆的人可以', g.cardTargets(0, c.uid).map(t => t.target).join() === '1,3');
     p[0].attacksLeft = 0; ok('決鬥：沒有攻擊次數不能用', !g.cardTargets(0, c.uid).length);
     [g, p] = mk(); c = give(p[0], 'roulette'); g.st.round = 1; ok('死亡輪盤：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; g.st.alliances.push({ a: 0, b: 1 }); dice(g, [4, 1, 4, 3], { 1: [2], 3: [4] });
-    await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2);
+    await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數，不補抽', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2 && !p[1].hand.length && !p[3].hand.length);
     [g, p] = mk(); p[1].pieces = [{ king: true }]; p[2].pieces = [{ king: true }]; dice(g, [6, 1, 1, 1]); try { await g.roulette(0); } catch (e) {} ok('死亡輪盤：同時淘汰，擊殺全部算完才結束', g.st.over && p[0].kills === 3); }
   // 誘餌
   [g, p] = mk(); p[1].pieces[3].decoy = true; await g.attack(0, 1, 0, 0); ok('誘餌：國王被打時由誘餌頂替，攻擊者 +1', S.hasKing(p[1]) && !p[1].pieces[3] && p[0].kills === 1);
