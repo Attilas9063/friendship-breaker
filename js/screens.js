@@ -28,7 +28,7 @@ const Screens = {
     $('#screen').append(h('div', { class: 'menu' },
       h('h1', {}, '友情破壞器'), h('div', { class: 'sub' }, VERSION),
       h('div', { class: 'main-btns' },
-        h('button', { class: 'btn primary', onclick: () => Screens.pickLevel() }, '單機遊玩'), soon('快速配對'),
+        h('button', { class: 'btn primary', onclick: () => Screens.solo() }, '單機遊玩'), soon('快速配對'),
         h('button', { class: 'btn', onclick: () => Lobby.create() }, '創建房間'), h('button', { class: 'btn', onclick: () => Lobby.join() }, '加入房間'),
         soon('新手教學'), h('button', { class: 'btn', onclick: () => Screens.quit() }, '離開遊戲')),
       h('div', { class: 'small-btns' },
@@ -36,16 +36,15 @@ const Screens = {
         h('button', { class: 'btn', onclick: () => Screens.settings() }, '⚙ 設定'),
         h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'))));
   },
-  async pickLevel() {
-    const lv = await Dlg.choose('選擇 AI 難度（所有 AI 都用這個難度）', AI_LEVELS.map(l => ({ label: (l.id === App.cfg.level ? '▶ ' : '') + l.name + '：' + { fool: '只會攻擊和防禦', dumb: '簡單策略，會接受結盟', normal: '一般策略，會主動結盟、隨機背叛', smart: '策略靈活，會欺騙，評估局勢才背叛', crazy: '最佳化操作：會推理國王位置，只在自己領先時收尾' }[l.id], value: l.id })));
-    if (!lv) return;
-    const na = await Dlg.choose('選擇對手人數', [3, 4, 5, 6, 7].map(n => ({ label: (App.cfg.nAi === n ? '▶ ' : '') + `${n} 個 AI（${n + 1} 人局）`, value: String(n) })));
-    if (!na) return;
-    const md = await Dlg.choose('選擇模式', MODES.map(([v, t]) => ({ label: ((App.cfg.mode || 'elim') === v ? '▶ ' : '') + t, value: v })));
-    if (!md) return;
-    const tt = await Dlg.choose('每回合思考時間', TURN_TIMES.map(([v, t]) => ({ label: (App.cfg.turnTime === v ? '▶ ' : '') + t, value: String(v) })));
-    if (tt === null) return;
-    App.cfg.level = lv; App.cfg.nAi = +na; App.cfg.mode = md; App.cfg.turnTime = +tt; App.save(); App.start(lv);
+  // 單機設定：和房間同一套選項，固定 4 人局（想跟更多 AI 玩就開房間）
+  solo() {
+    const cfg = App.cfg, set = (k, v) => { cfg[k] = v; App.save(); Screens.solo(); };
+    const seg = (k, opts) => h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { class: `btn ${cfg[k] === v ? 'on' : ''}`, onclick: () => set(k, v) }, t)));
+    $('#screen').innerHTML = '';
+    $('#screen').append(h('div', { class: 'menu room' }, h('h2', {}, '單機遊玩'),
+      h('div', { class: 'room-set' }, Lobby.rows(seg)),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => App.start(cfg.level) }, '開始遊戲'), h('button', { class: 'btn', onclick: () => Screens.menu() }, '返回')),
+      h('div', { class: 'hint' }, '你對 3 個 AI。想跟更多 AI 玩，可以創建房間，自己一個人也能開始。')));
   },
   // 開局選國王位置（單機不限時）
   pickKing() {

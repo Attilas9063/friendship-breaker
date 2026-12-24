@@ -118,6 +118,14 @@ const Lobby = {
     Lobby.role = null; Lobby.room = null; Lobby.conn = null; Lobby.info = null;
     history.replaceState(null, '', location.pathname + (Net.local ? '?local=1' : ''));
   },
+  rows(seg) { // 模式～思考時間：房間和單機共用
+    return [
+        h('div', { class: 'set-row' }, h('label', {}, '模式'), seg('mode', [['elim', '淘汰模式'], ['surv', '生存模式']]), h('span', { class: 'hint' }, '生存：最後活下來的人獲勝')),
+        h('div', { class: 'set-row' }, h('label', {}, 'AI 難度'), seg('level', AI_LEVELS.map(l => [l.id, l.name]))),
+        h('div', { class: 'set-row' }, h('label', {}, '顯示速度'), seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), h('span', { class: 'hint' }, '1 最慢、5 最快')),
+        C.SKILLS && h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),
+        h('div', { class: 'set-row' }, h('label', {}, '思考時間'), seg('turnTime', TURN_TIMES))];
+  },
   render() {
     const host = Lobby.role === 'host', R = host ? Lobby.pub(Lobby.room.members[0]) : Lobby.info;
     if (!R) return;
@@ -137,11 +145,7 @@ const Lobby = {
       h('div', { class: 'seats' }, seats),
       h('div', { class: 'room-set' },
         h('div', { class: 'set-row' }, h('label', {}, '人數'), seg('size', [4, 5, 6, 7, 8].map(n => [n, n + ' 人'])), h('span', { class: 'hint' }, '空位由 AI 補')),
-        h('div', { class: 'set-row' }, h('label', {}, '模式'), seg('mode', [['elim', '淘汰模式'], ['surv', '生存模式']]), h('span', { class: 'hint' }, '生存：最後活下來的人獲勝')),
-        h('div', { class: 'set-row' }, h('label', {}, 'AI 難度'), seg('level', AI_LEVELS.map(l => [l.id, l.name]))),
-        h('div', { class: 'set-row' }, h('label', {}, '顯示速度'), seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), h('span', { class: 'hint' }, '1 最慢、5 最快')),
-        C.SKILLS && h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),
-        h('div', { class: 'set-row' }, h('label', {}, '思考時間'), seg('turnTime', TURN_TIMES))),
+        Lobby.rows(seg)),
       h('div', { class: 'row' },
         host ? h('button', { class: 'btn primary', onclick: () => Online.start() }, '開始遊戲') : h('span', { class: 'hint' }, '等待房主開始…'),
         h('button', { class: 'btn', onclick: () => { Lobby.leave(); Screens.menu(); } }, '離開房間')),
