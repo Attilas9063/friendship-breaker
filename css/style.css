@@ -265,3 +265,14 @@ input[type=range] { width: 220px; height: 30px; }
 .award-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .award { display: flex; gap: 10px; align-items: center; background: #323a4c; border-radius: 12px; padding: 9px 12px; } .award .ic { font-size: 30px; } .award small { display: block; color: #b9c2d6; } .award b { color: var(--gold); }
 .award-line { display: flex; gap: 22px; justify-content: center; margin: 10px 0 4px; } .award-line b { color: var(--gold); }
+
+/* 表情、對話、貼圖 */
+.me-bar .say-btn { position: absolute; right: 66px; top: -54px; width: 52px; min-width: 0; min-height: 46px; padding: 0; font-size: 1.35em; }
+.say-pop { position: absolute; left: 8px; bottom: 190px; z-index: 110; background: rgba(20, 24, 32, .96); border: 2px solid #4a5268; border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.say-row { display: grid; gap: 5px; } .say-row.em { grid-template-columns: repeat(8, 1fr); } .say-row.wd { grid-template-columns: repeat(4, 1fr); }
+.say-row .btn { min-width: 46px; min-height: 44px; padding: 4px 6px; } .say-row.em .btn { font-size: 1.5em; } .say-row.wd .btn { font-size: .92em; }
+.say { position: absolute; z-index: 122; pointer-events: none; width: 0; height: 0; } .say span { position: absolute; white-space: nowrap; animation: say-in .25s ease-out both; }
+.say.at-n span { bottom: 0; translate: -50% 0; } .say.at-s span { top: 6px; translate: -50% 0; } .say.at-w span { left: 10px; translate: 0 -50%; } .say.at-e span { right: 10px; translate: 0 -50%; }
+.say.k-E span { font-size: 52px; } .say.k-S span { font-size: 96px; animation: say-in .25s ease-out both, say-wob .5s .3s 4 alternate ease-in-out; }
+.say.k-W span { background: #fff; color: #222; font-weight: bold; font-size: 21px; padding: 8px 16px; border-radius: 18px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+@keyframes say-in { from { opacity: 0; scale: .3; } } @keyframes say-wob { from { rotate: -9deg; } to { rotate: 9deg; } }

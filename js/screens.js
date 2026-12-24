@@ -72,6 +72,7 @@ const Screens = {
       row('音效', vol('vol')),
       row('背景音樂', vol('bgm'), '拉到最左邊就關掉'),
       row('關鍵時刻演出', seg('fx', [[true, '開啟'], [false, '關閉']])),
+      row('玩家表情', seg('say', [[true, '顯示'], [false, '隱藏']])),
       row('字體和圖示大小', seg('fs', [[0.9, '小'], [1, '中'], [1.15, '大']], () => App.applyCfg())),
       row('語言', h('div', { class: 'seg' }, h('button', { class: 'btn on' }, '繁體中文'))),
       row('顯示速度', seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), '1 最慢、5 最快'));

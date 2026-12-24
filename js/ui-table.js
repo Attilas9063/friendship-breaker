@@ -38,6 +38,7 @@ const UI = {
   fx(ev) {
     if (ev.to && !ev.to.includes(UI.me)) return;
     if (ev.kind === 'show') return Fx.play(ev);
+    if (ev.kind === 'say') return Say.show(ev);
     if (ev.kind === 'curse' && ev.pid === UI.me) { UI.blank = { uid: ev.uid, until: Date.now() + 5000 }; UI.refresh(); setTimeout(() => UI.refresh(), 5100); }
     if (ev.kind === 'dice') { Dice.show(ev); Sfx.play('land'); }
     if (ev.kind === 'trash') {
@@ -202,7 +203,7 @@ const Table = {
   ghostBar(v) {
     const p = v.players[UI.me], used = k => p.ghost && p.ghost[k] === v.round, all = v.players.filter(o => !o.out);
     const b = (k, t, fn) => h('button', { class: 'btn', disabled: v.over || used(k), onclick: fn }, t + (used(k) ? '（本輪已用）' : ''));
-    return h('div', { class: 'me-bar ghost-bar' }, h('div', { class: 'stat' }, h('span', {}, `👻 你是幽靈（第 ${p.place} 名）`)),
+    return h('div', { class: 'me-bar ghost-bar' }, Say.btn(), h('div', { class: 'stat' }, h('span', {}, `👻 你是幽靈（第 ${p.place} 名）`)),
       b('prank', '🐶 調皮：把棋子變樣子', () => UI.startTarget('調皮：點選任一顆棋子', all.flatMap(o => o.pieces.map((s, i) => (s !== 'empty' ? { target: o.id, slot: i } : null)).filter(x => x)),
         async t => { const s = await Dlg.choose('要變成什麼？', SKINS.map(s => ({ label: s[1] + ' ' + s[2], value: s[0] }))); if (s) UI.ghost({ type: 'prank', ...t, skin: s }); })),
       b('curse', '👻 怨念：隨機一張手牌變空白', () => UI.ghost({ type: 'curse' })),
@@ -215,7 +216,7 @@ const Table = {
     const sk = SKILL[p.skill], kingAlive = p.pieces.includes('king');
     const skUsable = UI.free() && g.skillTargets(UI.me).length > 0;
     frag.append(h('div', { class: `me-bar ${v.turn === UI.me && !v.over ? 'active' : ''}` },
-      h('div', { class: 'me-name' }, p.name),
+      Say.btn(), h('div', { class: 'me-name' }, p.name),
       h('div', { class: 'stat' }, h('span', {}, `💰 ${p.coins}`), h('span', {}, `⚔ 剩 ${UI.myTurn() ? p.attacksLeft : '-'} 次`)),
       h('div', { class: 'stat' }, h('span', {}, `擊殺 ${p.kills}`), h('span', { class: 'timer', id: 'timer' }, '')),
       sk ? h('button', { class: `skill-btn ${kingAlive ? '' : 'dead'} ${skUsable ? 'usable' : ''}`, onclick: () => Dlg.skill() }, `${ICON.skill(sk.id)} 國王技能：${sk.name}${p.kingJob ? `（${JOB[p.kingJob].icon}${JOB[p.kingJob].name}）` : ''}`) : null));

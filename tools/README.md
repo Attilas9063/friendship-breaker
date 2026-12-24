@@ -3,7 +3,7 @@
 - `node tools/rules.js`：現行規則檢查（改規則時一起補）。
 - `node tools/unit.js`：用 v0.8.1 的設定檢查沒改過的舊規則。
 - `node tools/sim.js 局數 難度 1`：AI 互打。難度 fool／dumb／normal／smart／crazy；環境變數 `P=8` 人數、`M=surv` 生存模式、`WR=1` 勝率統計、`SET='{"SKILLS":false}'` 覆寫規則常數、`CUT=id,id` 拿掉某些牌。
-- `python3 tools/ui1.py`～`ui11.py`：瀏覽器實測，先在專案根目錄跑 `python3 -m http.server 8765`；連線用 `?local=1` 開多個分頁。可直接用的是 ui2（連線）、ui8（黑色牌與骰子）、ui9（單機和房間設定）、ui10（新手教學從頭玩到尾）、ui11（演出、音效、本局統計）；其他是舊選單寫的，用之前要先更新。跑之前先 `mkdir shots`。
+- `python3 tools/ui1.py`～`ui12.py`：瀏覽器實測，先在專案根目錄跑 `python3 -m http.server 8765`；連線用 `?local=1` 開多個分頁。可直接用的是 ui2（連線）、ui8（黑色牌與骰子）、ui9（單機和房間設定）、ui10（新手教學從頭玩到尾）、ui11（演出、音效、本局統計）、ui12（表情、對話、貼圖）；其他是舊選單寫的，用之前要先更新。跑之前先 `mkdir shots`。
 - `python3 tools/build.py 輸出.html`：打包成單一 HTML。
 
 規則常數都在 js/data.js 的 `C`。發新版時，`js/data.js` 的 VERSION 和 `index.html` 裡所有 `?v=` 要一起改（rules.js 會檢查），玩家才會自動更新。

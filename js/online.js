@@ -100,7 +100,8 @@ const Online = {
       Online.flush(); c.send({ t: 'res', id: m.id, ok });
     } else if (m.t === 'ghost') { // 幽靈技能不受回合限制
       g.ghostAct(x.seat, m.a); Online.flush();
-    } else if (m.t === 'sync') Online.flush(); // 加入者按手動更新
+    } else if (m.t === 'say') Say.relay(x.seat, m.k, m.i);
+    else if (m.t === 'sync') Online.flush(); // 加入者按手動更新
     else if (m.t === 'ans') {
       const q = Online.asks[m.id];
       if (q && q.pid === x.seat) { delete Online.asks[m.id]; q.res(m.v); }
