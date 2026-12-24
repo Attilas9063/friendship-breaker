@@ -64,12 +64,12 @@ const Dlg = {
     const g = UI.g, list = g.cardTargets(UI.me, c.uid);
     const play = t => UI.act({ type: 'play', uid: c.uid, ...t });
     if (c.id === 'replace') { const u = await Dlg.multi(c); if (u) play({ uids: u }); return; }
-    return Dlg.target(c.id, list, play, c.uid);
+    return Dlg.target(c.id, list, play);
   },
-  // 選目標（手牌和狡詐共用）；excl＝這張牌本身（決鬥押牌時排除）
-  async target(id, list, play, excl) {
+  // 選目標（手牌和狡詐共用）
+  async target(id, list, play) {
     const g = UI.g, d = CARD[id];
-    if (['none', 'purify', 'release'].includes(d.target)) return play({});
+    if (['none', 'purify', 'release', 'roulette'].includes(d.target)) return play({});
     if (d.target === 'slotNo') {
       const s = await Dlg.choose(`${d.name}：選一個號位`, list.map(t => ({ label: `${t.slot + 1} 號位`, value: t.slot })));
       if (s !== null) play({ slot: s });
@@ -78,19 +78,22 @@ const Dlg = {
     const who = `${d.name}：點選一位對手`;
     const label = { anySlot: `${d.name}：點選一顆對手的棋子`, handPlayer: who, player: who, other: who, bounty: who, shufflePlayer: who,
       allied: `${d.name}：點選有盟約的其中一人`, ownGuard: `${d.name}：點選你的一顆小兵`, decoyGuard: `${d.name}：點選你的一顆小兵當誘餌`,
-      standGuard: `${d.name}：點選你的一顆小兵當替身`, duelSlot: `${d.name}：點選一顆對手的棋子（你同號位也要有棋子）`, convertSlot: `${d.name}：點選一顆對手的棋子` }[d.target];
+      standGuard: `${d.name}：點選你的一顆小兵當替身`, duelPlayer: who, convertSlot: `${d.name}：點選一顆對手的棋子` }[d.target];
     UI.startTarget(label, list, async t => {
       if (d.id === 'bounty') { const n = await Dlg.amount(g.P(UI.me).coins); if (n) play({ ...t, amount: n }); return; }
-      if (d.id === 'duel') { const b = await Dlg.pickCard('🤺 決鬥：選一張要押的手牌（比買價）', excl); if (b != null) play({ ...t, bet: b }); return; }
       play(t);
     });
   },
-  pickCard(title, excl, force) { // 從手牌選一張
+  losePick(n) { // 自己選要失去的棋子
     return new Promise(res => {
-      let d; const done = v => { d.close(); res(v); };
-      const hand = UI.g.P(UI.me).hand.filter(x => x.uid !== excl);
-      d = Dlg.open(h('div', {}, h('div', { class: 'row wrap' }, hand.map(x => h('div', { class: 'ord' }, Cards.el(x.id, { shop: x.shop, onclick: () => done(x.uid) }), h('div', { class: 'hint' }, `💰${CARD[x.id].price}`)))),
-        force ? null : h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => done(null) }, '取消'))), { title, x: false, keep: !!force });
+      let d; const sel = new Set(), me = UI.g.P(UI.me);
+      document.querySelectorAll('.dice-show').forEach(e => e.remove());
+      const go = h('button', { class: 'btn primary', disabled: true }, `失去 0／${n} 顆`);
+      const pcs = me.pieces.map((p, i) => p && h('div', { class: 'lose-cell' }, h('div', { class: 'pc', onclick: e => {
+        if (sel.has(i)) sel.delete(i); else if (sel.size < n) sel.add(i); else return toast(`只要選 ${n} 顆`);
+        e.currentTarget.classList.toggle('sel'); go.disabled = sel.size !== n; go.textContent = `失去 ${sel.size}／${n} 顆`; } }, p.king ? '👑' : p.job ? JOB[p.job].icon : '♟'), h('small', {}, `${i + 1} ${p.king ? '國王' : p.job ? JOB[p.job].name : '小兵'}`)));
+      go.addEventListener('click', () => { d.close(); res([...sel]); });
+      d = Dlg.open(h('div', {}, h('div', { class: 'row wrap king-pick' }, pcs), h('div', { class: 'row' }, go)), { title: `💀 選 ${n} 顆要失去的棋子`, x: false, keep: true });
     });
   },
   amount(max) { // 懸賞金額
@@ -136,9 +139,9 @@ const Dlg = {
     const a = { type: 'attack', target: pid, slot };
     opts.push({ label: `⚔ 攻擊（本回合剩 ${me.attacksLeft} 次）`, value: a, disabled: !g.legal(UI.me, a) });
     const seen = new Set();
-    for (const c of me.hand) { // 對棋子使用的牌：窺探、揭露、決鬥、策反
+    for (const c of me.hand) { // 對棋子使用的牌：窺探、揭露、策反
       const d = CARD[c.id];
-      if (seen.has(c.id) || !['anySlot', 'duelSlot', 'convertSlot'].includes(d.target)) continue;
+      if (seen.has(c.id) || !['anySlot', 'convertSlot'].includes(d.target)) continue;
       seen.add(c.id);
       const x = { type: 'play', uid: c.uid, target: pid, slot };
       opts.push({ label: `${ICON.card(c.id)} ${d.name}（卡牌）`, value: x, disabled: !UI.free() || !g.match(g.cardTargets(UI.me, c.uid), x) });
@@ -150,7 +153,6 @@ const Dlg = {
     Dlg.lock(opts);
     Dlg.choose(`${g.name(pid)} 的 ${slot + 1} 號位`, opts).then(async x => {
       if (!x) return;
-      if (x.type === 'play' && me.hand.find(c => c.uid === x.uid)?.id === 'duel') { const b = await Dlg.pickCard('🤺 決鬥：選一張要押的手牌（比買價）', x.uid); if (b == null) return; x.bet = b; }
       UI.act(x);
     });
   },
@@ -185,7 +187,7 @@ const Dlg = {
     const seen = new Set();
     for (const c of me.hand) { // 對玩家使用的牌
       const d = CARD[c.id];
-      if (seen.has(c.id) || !['handPlayer', 'player', 'other', 'allied', 'shufflePlayer', 'bounty'].includes(d.target)) continue;
+      if (seen.has(c.id) || !['handPlayer', 'player', 'other', 'allied', 'shufflePlayer', 'bounty', 'duelPlayer'].includes(d.target)) continue;
       seen.add(c.id);
       const x = { type: 'play', uid: c.uid, target: pid };
       opts.push({ label: `${ICON.card(c.id)} ${d.name}（卡牌）`, value: x, disabled: !g.match(g.cardTargets(UI.me, c.uid), x) });
@@ -312,7 +314,8 @@ const Dlg = {
         return c;
       }
       case 'resist': return Dlg.choose(`✋ ${g.name(req.by)} 對你使用「${CARD[req.card].name}」：${CARD[req.card].desc}`, req.options.map(c => ({ label: lab(c), value: c.uid })), K);
-      case 'duelPick': return Dlg.pickCard(`🤺 ${g.name(req.by)} 向你發起決鬥（${req.slot + 1} 號位）：選一張手牌比買價`, null, true);
+      case 'dice': return Dice.ask(req);
+      case 'lose': return Dlg.losePick(req.n);
       case 'allyInvite': return Dlg.confirm(`🤝 ${g.name(req.from)} 邀請你結盟`, `${C.ALLY_COST ? `同意後由對方付 ${C.ALLY_COST} 金幣。` : ''}盟友之間不能互相攻擊，可以替盟友打出護盾。`, K);
       case 'swapSkill': return Dlg.choose('✨ 選一個新的國王技能', req.options.map(id => ({ label: `${ICON.skill(id)} ${SKILL[id].name}${SKILL[id].active ? '' : '（被動）'}：${SKILL[id].desc}`, value: id })), { keep: true, cancel: false });
       case 'sabotage': {
@@ -329,5 +332,38 @@ const Dlg = {
       }
     }
     return null;
+  },
+};
+
+// 骰子：3D 方塊，點數由規則（房主）決定，動畫只負責停在那一面
+const Dice = {
+  PIPS: { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] },
+  FACE: { 1: '', 2: 'rotateY(90deg)', 3: 'rotateX(90deg)', 4: 'rotateX(-90deg)', 5: 'rotateY(-90deg)', 6: 'rotateY(180deg)' },
+  TURN: { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }, // 把那一面轉到正面
+  face(n, st = '') { return h('div', { class: 'face', style: st }, Array.from({ length: 9 }, (_, i) => h('i', { class: Dice.PIPS[n].includes(i) ? 'on' : '' }))); },
+  ask(req) {
+    return new Promise(res => {
+      let d;
+      document.querySelectorAll('.dice-show').forEach(e => e.remove());
+      const cube = h('div', { class: 'cube' }, [1, 2, 3, 4, 5, 6].map(n => Dice.face(n, `transform:${Dice.FACE[n]} translateZ(48px)`)));
+      const txt = h('div', { class: 'dice-txt' }, '輪到你骰骰子'), btn = h('button', { class: 'btn primary' }, '🎲 骰骰子');
+      let step = 0;
+      btn.addEventListener('click', () => {
+        if (step === 0) {
+          step = 1; btn.disabled = true; txt.textContent = '…';
+          const [x, y] = Dice.TURN[req.n]; cube.style.transform = `rotateX(${x + 1080}deg) rotateY(${y + 1440}deg)`; cube.parentNode.classList.add('go');
+          setTimeout(() => { step = 2; btn.disabled = false; btn.textContent = '送出'; txt.textContent = `你骰到 ${req.n} 點`; }, 1400);
+        } else if (step === 2) {
+          step = 3; d.close();
+          $('#layer').append(h('div', { class: 'dice-wait' }, `🎲 你骰到 ${req.n} 點，等其他人送出…`)); res(true);
+        }
+      });
+      d = Dlg.open(h('div', { class: 'dice-ask' }, h('p', { class: 'hint' }, req.sub), h('div', { class: 'cube-box' }, cube), txt, h('div', { class: 'row' }, btn)), { title: req.title, x: false, keep: true });
+    });
+  },
+  show(ev) { // 全部送出後一起公布
+    document.querySelectorAll('.dice-wait, .dice-show').forEach(e => e.remove());
+    const e = h('div', { class: 'dice-show' }, h('h2', {}, ev.title), h('div', { class: 'row wrap' }, ev.list.map(x => h('div', { class: `dice-one ${x.bad ? 'bad' : ''}` }, h('b', {}, x.name), Dice.face(x.n), h('small', {}, x.note || '')))));
+    $('#layer').append(e); setTimeout(() => e.remove(), 3200);
   },
 };

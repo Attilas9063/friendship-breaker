@@ -4,7 +4,7 @@ const AI = {
   lv(g, pid) { return ['fool', 'dumb', 'normal', 'smart', 'crazy'].indexOf(g.ai[pid].level); },
   rnd(p) { return Math.random() < p; },
   val: { shield: 9, double: 6, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 3, disguise: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1,
-    resist: 6, convert: 5, rob: 5, duel: 4, wanted: 4, disarm: 4, sabotage: 4, bounty: 3, tax: 3, silence: 3, virus: 3, decoy: 3, intel: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, replace: 2, investigate: 1 },
+    resist: 6, convert: 5, rob: 5, duel: 9, roulette: 9, wanted: 4, disarm: 4, sabotage: 4, bounty: 3, tax: 3, silence: 3, virus: 3, decoy: 3, intel: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, replace: 2, investigate: 1 },
   JOB_PICK: ['warrior', 'shieldman', 'mage', 'priest', 'thief', 'clerk', 'worker'],
 
   // ---------- 記憶 ----------
@@ -61,7 +61,7 @@ const AI = {
   // ---------- 回合行動 ----------
   nextAction(g, pid) {
     const m = g.ai[pid], L = AI.lv(g, pid), v = g.view(pid), me = v.players[pid], st = g.st;
-    if (m.stamp !== st.turnCount) { m.stamp = st.turnCount; m.buys = 0; m.sold = 0; m.target = null; m.upg = false; }
+    if (m.stamp !== st.turnCount) { m.stamp = st.turnCount; m.buys = 0; m.sold = 0; m.target = null; m.upg = false; m.black = false; }
     const hand = me.hand, has = id => hand.find(c => c.id === id);
     const tryA = a => (g.legal(pid, a) ? a : null);
     const playable = id => { const c = has(id); return c ? { c, t: g.cardTargets(pid, c.uid) } : null; };
@@ -101,6 +101,11 @@ const AI = {
         const keep = me.pieces.includes('king') || L < 2 ? 0 : 4; // 想存錢復活
         if (me.coins - g.price(pid, id) >= keep && (x = tryA({ type: 'buy', id }))) { m.buys++; return x; }
       }
+    }
+    // 存夠錢就買黑色牌（每回合最多 1 張）
+    if (L >= 2 && !m.black && st.round > 1 && !has('duel') && !has('roulette') && me.coins >= (g.price(pid, 'duel') || 99) + (L >= 4 ? 2 : 4)) {
+      m.black = true;
+      if ((x = tryA({ type: 'buy', id: v.players.filter(p => !p.out).length >= 4 || AI.duelTarget(g, pid, v, L) === null ? 'roulette' : 'duel' }))) return x;
     }
     // 升級棋子（每回合最多 1 顆）：有錢才升，留一點錢給防守
     if (L >= 1 && !m.upg && me.pieces.includes('king')) {
@@ -177,6 +182,11 @@ const AI = {
     return { type: 'end' };
   },
 
+  duelTarget(g, pid, v, L) { // 棋子最多的對手；自己會輸比較多就不打
+    const me = v.players[pid], half = p => Math.floor(p.alive / 2);
+    const t = g.targets(pid, 'duelPlayer').map(t => v.players[t.target]).sort((a, b) => b.alive - a.alive)[0];
+    return t && (L <= 1 || half(t) >= half(me)) ? t.id : null;
+  },
   expansion(g, pid, v, L, m, tgt, hand, playable, tryA) {
     const me = v.players[pid], ld = AI.leader(v), others = v.players.filter(p => p.id !== pid);
     const foe = ld !== null && ld !== pid && !g.st.alliances.some(a => (a.a === pid && a.b === ld) || (a.b === pid && a.a === ld)) ? ld : tgt;
@@ -202,13 +212,10 @@ const AI = {
       const slot = pcs.find(i => info[i] === 'guard') ?? (pcs.length ? S.pick(pcs) : null);
       if (slot !== null && (x = card('convert', { target: tgt, slot }))) return x;
     }
-    // 決鬥：手上有買價高的牌才押
-    const dc = playable('duel');
-    if (L >= 1 && dc && dc.t.length && me.attacksLeft > 0) {
-      const bet = hand.filter(c => c.uid !== dc.c.uid).sort((a, b) => CARD[b.id].price - CARD[a.id].price)[0];
-      const t = dc.t.filter(t => t.target === tgt)[0] || (L >= 2 ? null : S.pick(dc.t));
-      if (bet && t && CARD[bet.id].price >= (L >= 3 ? 5 : 4) && (x = tryA({ type: 'play', uid: dc.c.uid, ...t, bet: bet.uid }))) return x;
-    }
+    // 黑色牌：死亡輪盤自己不會有事，有就用；決鬥要自己輸得比較少才划算
+    if (others.every(p => p.out || AI.safeKill(g, pid, v, p.id)) && (x = card('roulette'))) return x;
+    const dt = AI.duelTarget(g, pid, v, L);
+    if (dt !== null && (x = card('duel', { target: dt }))) return x;
     if (L >= 2 && tgt !== null && me.coins >= (L >= 4 ? 5 : 8) && me.attacksLeft > 0 && !v.bounties.some(b => b.target === tgt) && (x = card('bounty', { target: tgt, amount: Math.min(3, me.coins - (L >= 4 ? 2 : 5)) }))) return x;
     const pair = v.alliances.find(a => a.a !== pid && a.b !== pid);
     if (pair && (L === 1 || pair.a === ld || pair.b === ld) && (x = card('divide', { target: pair.a }))) return x;
@@ -369,15 +376,15 @@ const AI = {
       }
       case 'swapSkill': return S.pick(req.options);
       case 'resist': { // 抵抗：擋傷害大的紅牌；每輪都有的謹慎先用
-        const bad = ['convert', 'duel', 'sabotage', 'silence', 'disarm', 'wanted', 'virus', 'steal', 'limit', 'shuffle', 'reveal'];
+        const bad = ['convert', 'sabotage', 'silence', 'disarm', 'wanted', 'virus', 'steal', 'limit', 'shuffle', 'reveal'];
         if (req.card === 'rob' && v.players[pid].coins >= 3) bad.push('rob');
         if (L === 0 || bad.includes(req.card)) { const c = req.options.find(c => c.virtual) || req.options[0]; return c ? c.uid : null; }
         return null;
       }
-      case 'duelPick': { // 押買價最高的牌
-        const h = v.players[pid].hand;
-        if (!h.length) return null;
-        return L === 0 ? S.pick(h).uid : h.slice().sort((a, b) => duelValue(b) - duelValue(a))[0].uid;
+      case 'dice': return true;
+      case 'lose': { // 先丟沒職業的小兵，國王留到最後
+        const me = v.players[pid], w = i => (me.pieces[i] === 'king' ? 2 : me.jobs[i] ? 1 : 0);
+        return S.shuffle(me.pieces.map((s, i) => i).filter(i => me.pieces[i] !== 'empty')).sort((a, b) => w(a) - w(b)).slice(0, req.n);
       }
     }
     return null;

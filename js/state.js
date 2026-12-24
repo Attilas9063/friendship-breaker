@@ -9,7 +9,7 @@ const S = {
     skills = skills && C.SKILLS; // 國王技能總開關
     const n = names.length, hum = humans || [humanIndex]; // 連線版可以有多名真人
     const deck = [];
-    S.deckCards(skills).forEach(c => { for (let i = 0; i < c.weight * n; i++) deck.push(S.newCard(c.id)); });
+    S.deckCards(skills).forEach(c => { for (let i = 0; i < c.weight * n + (c.total || 0); i++) deck.push(S.newCard(c.id)); });
     S.shuffle(deck);
     const skillIds = S.shuffle(SKILLS.map(s => s.id));
     const order = S.shuffle([...Array(n).keys()]); // 開局隨機座位

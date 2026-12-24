@@ -5,7 +5,7 @@ const ICON = {
     peek: '👀', reveal: '📢', swap: '🔄', steal: '🫳', truce: '🕊️', scatter: '💫', wind: '🌬️',
     bounty: '🎯', spy: '🕵', investigate: '🔍', disarm: '🚫', limit: '⛓️', silence: '🤐', taunt: '😜',
     sabotage: '🔨', virus: '🃏', rob: '💰', tax: '🧾', divide: '💔', decoy: '🪆', purify: '💧', release: '🔓', shuffle: '🔀', intel: '🗂️',
-    replace: '♻️', resist: '✋', wanted: '📜', duel: '🤺', convert: '🧲',
+    replace: '♻️', resist: '✋', wanted: '📜', duel: '🤺', roulette: '☠️', convert: '🧲',
   },
   skills: { merchant: '💰', assassin: '🗡', tough: '🛡️', puppet: '🎎', rally: '📯', insight: '🔮', caution: '🐢', trick: '🦊', tank: '🏰', charm: '💘', berserk: '🔥' },
   job(id) { return JOB[id] ? JOB[id].icon : ''; },

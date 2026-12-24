@@ -46,9 +46,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 
 /* 卡牌 */
 .card { width: 104px; height: 148px; border-radius: 10px; border: 4px solid #888; background: #f4efe3; color: #222; display: flex; flex-direction: column; position: relative; overflow: hidden; flex: none; box-shadow: 0 3px 8px rgba(0, 0, 0, .5); }
-.card.blue { border-color: var(--blue); } .card.red { border-color: var(--red); } .card.green { border-color: var(--green); }
+.card.blue { border-color: var(--blue); } .card.red { border-color: var(--red); } .card.green { border-color: var(--green); } .card.black { border-color: #17171c; background: #d9d4e3; }
 .card .hd { font-weight: bold; text-align: left; padding-left: 6px !important; font-size: 15px; padding: 3px 0; color: #fff; }
-.card.blue .hd { background: var(--blue); } .card.red .hd { background: var(--red); } .card.green .hd { background: var(--green); }
+.card.blue .hd { background: var(--blue); } .card.red .hd { background: var(--red); } .card.green .hd { background: var(--green); } .card.black .hd { background: #17171c; color: var(--gold); }
 .card .art { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 48px; }
 .card .txt { flex: 1; padding: 6px; font-size: 12px; line-height: 1.45; display: flex; align-items: center; }
 .card .ft { text-align: center; font-size: 13px; padding: 2px 0; background: rgba(0, 0, 0, .08); }
@@ -200,3 +200,23 @@ input[type=range] { width: 220px; height: 30px; }
 .pc.fresh { box-shadow: 0 0 0 3px #ffe27a, 0 0 12px #ffe27a; }
 .pc .sd, .pc .dc { width: 26px !important; height: 26px !important; font-size: 18px !important; top: -12px !important; left: -12px !important; }
 #upd { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 150; }
+
+/* 骰子 */
+.dice-ask { width: 380px; text-align: center; }
+.cube-box { height: 190px; display: flex; align-items: center; justify-content: center; perspective: 600px; }
+.cube { width: 96px; height: 96px; position: relative; transform-style: preserve-3d; transform: rotateX(-22deg) rotateY(28deg); transition: transform 1.3s cubic-bezier(.2, .75, .25, 1); }
+.cube-box.go { animation: dice-hop 1.3s ease-out; }
+@keyframes dice-hop { 0% { transform: none; } 25% { transform: translateY(-46px); } 50% { transform: none; } 68% { transform: translateY(-16px); } 85%, 100% { transform: none; } }
+.face { width: 96px; height: 96px; border-radius: 14px; background: #fbf8f0; border: 2px solid #cfc7b4; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12px; }
+.cube .face { position: absolute; inset: 0; }
+.face i { width: 17px; height: 17px; border-radius: 50%; margin: auto; } .face i.on { background: #22252e; }
+.dice-txt { font-size: 1.3em; font-weight: bold; color: var(--gold); margin-bottom: 8px; }
+.dice-wait { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); background: var(--panel); padding: 14px 24px; border-radius: 12px; font-size: 1.1em; }
+.dice-show { position: absolute; left: 0; right: 0; margin: auto; top: 46%; transform: translateY(-50%); background: rgba(14, 15, 20, .94); border: 2px solid var(--gold); border-radius: 16px; padding: 16px 22px; text-align: center; max-width: 900px; width: max-content; animation: dice-in .25s ease-out; }
+#layer > .dice-wait, #layer > .dice-show { pointer-events: none; }
+@keyframes dice-in { from { opacity: 0; scale: .8; } }
+.dice-show h2 { color: var(--gold); margin-bottom: 10px; } .dice-show .row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.dice-one { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 100px; } .dice-one small { font-size: .95em; }
+.dice-one .face { width: 74px; height: 74px; padding: 8px; } .dice-one .face i { width: 14px; height: 14px; }
+.dice-one.bad .face { background: #f3b3aa; border-color: var(--red); } .dice-one.bad small { color: #ff8d80; font-weight: bold; }
+.lose-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; }

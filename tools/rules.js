@@ -38,21 +38,34 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   [g, p] = mk(); give(p[0], 'coin'); give(p[0], 'peek'); give(p[2], 'steal'); await g.wind(); ok('大風吹：全部手牌傳給順時針下一個人', p.map(x => x.hand.length).join() === '0,2,0,1');
   // 國王技能
   g = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }); ids = S.deckCards(true).map(c => c.id); p = g.st.players;
-  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 34 種牌、沒有招募卡、每人權重 57', ids.length === 34 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 57); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
+  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 35 種牌、沒有招募卡、每人權重 56', ids.length === 35 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 56); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
   g.st.turn = 0; p[0].coins = 10; const free = g.freeSkills(); let seen; g.ask = async (t, q) => (seen = q.options)[0]; await g.act(0, { type: 'swapSkill' }); ok('換技能 10 元，8 人局給 2 種', free.length === 2 && seen.length === 2 && p[0].skill === seen[0] && p[0].coins === 0);
   [g, p] = mk(); g = new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }); p = g.st.players; g.st.turn = 0; p[0].coins = 10; g.ask = async (t, q) => (seen = q.options)[1]; await g.act(0, { type: 'swapSkill' }); ok('4 人局 3 選 1', seen.length === 3 && p[0].skill === seen[1]);
   p[0].coins = 10; p[0].pieces[S.kingSlot(p[0])] = null; ok('國王不在不能換', !g.legal(0, { type: 'swapSkill' }));
   // ---- v1.7 ----
   const logs = g => g.st.log.map(e => e.text), seenBy = (g, id) => g.st.log.filter(e => !e.to || e.to.includes(id)).map(e => e.text).join('|');
   [g, p] = mk(); p[0].coins = 0; await g.resolve(0, 'coin', {}); ok('金幣牌 +5；嘲諷 5、誘餌 3、淨化 5、解除 5', p[0].coins === 5 && ['taunt', 'decoy', 'purify', 'release'].map(x => g.price(0, x)).join() === '5,3,5,5');
-  [g, p] = mk(); p[0].pieces[1].job = 'worker'; ok('工人可以複製紅牌、淨化、解除', ['silence', 'duel', 'purify', 'release'].every(id => { const c = give(p[0], id), r = g.legal(0, { type: 'copy', uid: c.uid }); return r; }));
+  [g, p] = mk(); p[0].pieces[1].job = 'worker'; ok('工人可以複製紅牌、淨化、解除', ['silence', 'steal', 'purify', 'release'].every(id => { const c = give(p[0], id), r = g.legal(0, { type: 'copy', uid: c.uid }); return r; }));
   ok('搶劫、金幣、稅收商店不賣', ['rob', 'coin', 'tax'].every(x => g.price(0, x) === null)); ok('開局 2 金幣', new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }).st.players.every(x => x.coins === 2));
-  [g, p] = mk(); g.ask = async (t, q) => q.kind === 'duelPick' ? p[1].hand[0].uid : null; { const b = give(p[0], 'peek'); give(p[1], 'rob'); await g.duel(0, 1, 1, b.uid); } ok('決鬥：不販售的牌算 0', !p[1].pieces[1] && p[0].pieces[1]);
+  // 黑色牌：決鬥、死亡輪盤
+  { const dice = (g, seq, picks = {}) => { g.roll = async ids => Object.fromEntries(ids.map(i => [i, seq.shift()])); g.ask = async (t, q) => (q.kind === 'lose' ? picks[t] : null); };
+    const n4 = new G({ names: ['A','B','C','D'], humans: [], io: {} }).st, n8 = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }).st;
+    const all = st => st.deck.concat(...st.players.map(p => p.hand)), cnt = (st, id) => all(st).filter(c => c.id === id).length;
+    ok('4 人 228 張、8 人 452 張，黑色牌各固定 2 張', all(n4).length === 228 && all(n8).length === 452 && [n4, n8].every(s => cnt(s, 'duel') === 2 && cnt(s, 'roulette') === 2));
+    [g, p] = mk(); ok('黑色牌：商店 10 金幣、賣 9、狡詐不能用', ['duel', 'roulette'].every(x => g.price(0, x) === 10 && g.sellPrice({ id: x }) === 9 && !g.trickCards().includes(x)));
+    p[0].pieces[1].job = 'worker'; ok('黑色牌不能複製', ['duel', 'roulette'].every(x => !g.legal(0, { type: 'copy', uid: give(p[0], x).uid })));
+    [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; dice(g, [3, 3, 5, 2], { 1: [1, 3] }); c = give(p[0], 'duel'); await g.act(0, { type: 'play', uid: c.uid, target: 1 });
+    ok('決鬥：平手重骰，5 顆的輸家掉自己選的 2 顆，算 2 擊殺、1 次攻擊，法師和抵抗擋不了', S.alive(p[1]) === 3 && !p[1].pieces[1] && !p[1].pieces[3] && p[0].kills === 2 && p[0].attacksLeft === 1 && p[1].hand.length === 2);
+    [g, p] = mk(); p[0].pieces = [{ king: true }]; dice(g, [1, 6]); await g.duel(0, 1); ok('決鬥：剩 1 顆的人輸了不用掉', S.alive(p[0]) === 1 && !p[1].kills);
+    [g, p] = mk(); p[1].pieces = [{ king: true }]; c = give(p[0], 'duel'); g.st.alliances.push({ a: 0, b: 2 }); ok('決鬥：不能找盟友、剩 1 顆的人', g.cardTargets(0, c.uid).map(t => t.target).join() === '3');
+    p[0].attacksLeft = 0; ok('決鬥：沒有攻擊次數不能用', !g.cardTargets(0, c.uid).length);
+    [g, p] = mk(); c = give(p[0], 'roulette'); g.st.round = 1; ok('死亡輪盤：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; g.st.alliances.push({ a: 0, b: 1 }); dice(g, [4, 1, 4, 3], { 1: [2], 3: [4] });
+    await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2);
+    [g, p] = mk(); p[1].pieces = [{ king: true }]; p[2].pieces = [{ king: true }]; dice(g, [6, 1, 1, 1]); try { await g.roulette(0); } catch (e) {} ok('死亡輪盤：同時淘汰，擊殺全部算完才結束', g.st.over && p[0].kills === 3); }
   // 誘餌
   [g, p] = mk(); p[1].pieces[3].decoy = true; await g.attack(0, 1, 0, 0); ok('誘餌：國王被打時由誘餌頂替，攻擊者 +1', S.hasKing(p[1]) && !p[1].pieces[3] && p[0].kills === 1);
   [g, p] = mk(); p[1].pieces[3].decoy = true; give(p[1], 'shield'); g.ask = async (t, q) => q.kind === 'defend' ? { uid: q.cards[0].uid } : null; await g.attack(0, 1, 0, 0); ok('誘餌：被擋下時不會用掉', p[1].pieces[3]?.decoy && S.alive(p[1]) === 5);
   [g, p] = mk(); p[1].pieces[3].decoy = true; await g.inspect(0, 1, 3, false); ok('誘餌：窺探不再騙人', g.st.marks[0].result === 'guard' && p[1].pieces[3].decoy);
-  [g, p] = mk(); p[1].pieces[3].decoy = true; g.ask = async (t, q) => q.kind === 'duelPick' ? p[1].hand[0].uid : null; { const b = give(p[0], 'duel'); give(p[1], 'peek'); await g.duel(0, 1, 1, b.uid); } ok('誘餌：決鬥輸了也頂替', p[1].pieces[1] && !p[1].pieces[3]);
   // 淨化、解除
   [g, p] = mk(); c = give(p[0], 'purify'); ok('沒有負面效果時不能用淨化', !g.cardTargets(0, c.uid).length); p[0].now = { disarm: true, limit: true }; p[0].attacksLeft = 0; p[0].attackMax = 2; await g.act(0, { type: 'play', uid: c.uid });
   ok('淨化：恢復攻擊次數、補抽跳過的牌', p[0].attacksLeft === 2 && p[0].hand.length === 2 && !p[0].now.disarm);

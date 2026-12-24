@@ -12,7 +12,7 @@ const App = {
     const u = $('#upd'); if (u) u.remove();
     if (UI.g) { clearTimeout(UI.g._timer); UI.g.aborted = true; }
     UI.g = null; UI.tmode = null; Feed.reset();
-    document.querySelectorAll('#layer .mask').forEach(m => m.remove());
+    document.querySelectorAll('#layer .mask, .dice-wait, .dice-show').forEach(m => m.remove());
   },
   async start(level) {
     App.stop();

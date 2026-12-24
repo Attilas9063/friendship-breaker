@@ -10,9 +10,9 @@ const C = {
   TURN_TIME: 60, COIN_CARD: 5, // TURN_TIME：預設思考時間，開局可改（0＝不限時）
 };
 
-// color: blue 回應 / red 主動影響他人 / green 主動不影響他人（規劃書 v2.20 第 21 節）
+// color: blue 回應 / red 主動影響他人 / green 主動不影響他人 / black 特別強的牌（規劃書 v2.20 第 21 節）
 // target: none 無目標 | ownGuard 自己的小兵 | anySlot 他人有棋子的位置 | handPlayer 有手牌的他人 | player 其他玩家 | slotNo 號位 | respond 只能回應
-//         standGuard 替身的小兵 | duelSlot 決鬥（雙方都有棋子的號位）| convertSlot 策反（2 顆以上的他人棋子）
+//         standGuard 替身的小兵 | duelPlayer 決鬥（2 顆以上的對手）| roulette 死亡輪盤| convertSlot 策反（2 顆以上的他人棋子）
 // noShop：商店不賣（noSale 另外表示不能出售）
 const CARDS = [
   { id: 'shield', no: '101', name: '護盾', color: 'blue', price: 4, weight: 7, target: 'respond', desc: '被攻擊時打出，擋下這次攻擊。' },
@@ -39,7 +39,6 @@ const CARDS = [
   { id: 'silence', no: '208', name: '沉默', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能使用功能牌。' },
   { id: 'taunt', no: '209', name: '嘲諷', color: 'red', price: 5, weight: 1, target: 'none', desc: '到你的下回合之前，其他人只能攻擊你（和通緝同時存在時，後打出的優先）。' },
   { id: 'wanted', no: '217', name: '通緝', color: 'red', price: 5, weight: 1, target: 'other', desc: '到你的下回合之前，其他人只能攻擊目標玩家（和嘲諷同時存在時，後打出的優先）。' },
-  { id: 'duel', no: '218', name: '決鬥', color: 'red', price: 6, weight: 1, target: 'duelSlot', desc: '指定一個雙方都有棋子的號位，兩人各暗選一張手牌比買價（不販售的牌算 0），輸的人那個號位的棋子被打掉；平手沒事。比完兩張都棄掉。算 1 次攻擊，不能用防禦牌擋。' },
   { id: 'sabotage', no: '210', name: '破壞', color: 'red', price: 5, weight: 1, target: 'handPlayer', desc: '目標從自己的手牌中選 2 張棄掉（不到 2 張就全棄）。' },
   { id: 'virus', no: '211', name: '洗牌', color: 'red', price: 3, weight: 1, target: 'handPlayer', desc: '目標棄掉全部手牌，再從公共牌區抽回同樣張數。' },
   { id: 'rob', no: '212', name: '搶劫', color: 'red', price: 6, weight: 1, target: 'other', noShop: true, desc: '拿走目標的全部金幣。商店不賣，只能抽到。' },
@@ -49,11 +48,13 @@ const CARDS = [
   { id: 'intel', no: '221', name: '情報', color: 'red', price: 5, weight: 1, target: 'handPlayer', desc: '觀看目標玩家的所有手牌。' },
   { id: 'decoy', no: '305', name: '誘餌', color: 'green', price: 3, weight: 1, target: 'decoyGuard', desc: '偷偷指定自己的一顆小兵：下次有棋子確定要被打掉時，改由這顆頂替倒下。' },
   { id: 'replace', no: '306', name: '替換', color: 'green', price: 2, weight: 2, target: 'none', desc: '丟掉任意張手牌，從公共牌區抽回同樣張數。' },
+  // 黑色牌：特別強的牌。整副固定 total 張（不隨人數變多），不能擋、不能複製
+  { id: 'duel', no: '401', name: '決鬥', color: 'black', price: 10, weight: 0, total: 2, target: 'duelPlayer', desc: '指定一名對手，兩人各骰一顆骰子，點數小的人失去一半棋子（奇數無條件捨去，自己選掉哪幾顆）；平手重骰。算 1 次攻擊，不能擋。' },
+  { id: 'roulette', no: '402', name: '死亡輪盤', color: 'black', price: 10, weight: 0, total: 2, target: 'roulette', desc: '所有人各骰一顆骰子，點數比你小的人各失去一顆棋子（自己選），盟友也算。不能擋，不算攻擊次數，第一輪不能用。' },
 ];
-const copyable = c => !C.NO_COPY.includes(c.id); // 工人可以複製：金幣、稅收、搶劫除外
+const copyable = c => c.color !== 'black' && !C.NO_COPY.includes(c.id); // 工人可以複製：黑色牌、金幣、稅收、搶劫除外
+const COLORS = { blue: '藍色', red: '紅色', green: '綠色', black: '黑色' }; // 圖鑑、商店的排列順序
 const CARD = Object.fromEntries(CARDS.map(c => [c.id, c]));
-
-const duelValue = c => (CARD[c.id].noShop ? 0 : CARD[c.id].price); // 決鬥比大小
 
 // 國王技能（都是國王存活時才有效）。active：有勾勾叉叉的主動技能；passive：只顯示說明
 const SKILLS = [
@@ -94,8 +95,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.1';
+const VERSION = 'v2.2';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.2', body: '新增黑色牌（特別強、不能擋、整副各只有 2 張，商店賣 10 金幣）。決鬥改成骰骰子，輸的人失去一半棋子。新增「死亡輪盤」：所有人骰骰子，比提出者小的各失去一顆棋子。' },
   { date: '2026-12-25', title: 'v2.1', body: '刪除「招募」卡牌，補小兵統一用「招募」按鈕（價格不變）。現在共 34 種牌。' },
   { date: '2026-12-25', title: 'v2.0', body: '快打版成為正式版，取代舊版 v0.8.1。規則和 v1.10 相同。' },
   { date: '2026-12-25', title: 'v1.10', body: '有新版時會自動更新；玩到一半不會打斷，結束後會提示。洗牌換圖示 🃏。' },

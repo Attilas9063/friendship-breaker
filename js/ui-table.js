@@ -12,7 +12,7 @@ function h(tag, attrs, ...kids) {
 const $ = s => document.querySelector(s);
 
 const Cards = {
-  byColor: (a, b) => 'brg'.indexOf(a.color[0]) - 'brg'.indexOf(b.color[0]) || a.no - b.no, // 藍、紅、綠，同色照編號（圖鑑、商店共用）
+  byColor: (a, b) => (k => k.indexOf(a.color) - k.indexOf(b.color))(Object.keys(COLORS)) || a.no - b.no, // 藍、紅、綠、黑，同色照編號（圖鑑、商店共用）
   el(id, o = {}) {
     const d = CARD[id];
     const price = d.noShop ? '不販售' : '💰' + (o.price ?? d.price);
@@ -37,6 +37,7 @@ const UI = {
   ghost(a) { if (Online.on && Online.role === 'guest') Lobby.conn.send({ t: 'ghost', a }); else { UI.g.ghostAct(UI.me, a); if (Online.on) Online.flush(); } },
   fx(ev) {
     if (ev.kind === 'curse' && ev.pid === UI.me) { UI.blank = { uid: ev.uid, until: Date.now() + 5000 }; UI.refresh(); setTimeout(() => UI.refresh(), 5100); }
+    if (ev.kind === 'dice') Dice.show(ev);
     if (ev.kind === 'trash') {
       const to = ev.pid === UI.me ? $('.me-bar') : document.querySelector(`.seat-o[data-pid="${ev.pid}"]`), st = $('#stage');
       if (!to || !st) return;

@@ -69,13 +69,6 @@ async function d2() {
   st.turn = 3; const tt = give(3, 'taunt'); await g.act(3, { type: 'play', uid: tt.uid });
   st.turn = 1; ok(g.legal(1, { type: 'attack', target: 3, slot: 0 }) && !g.legal(1, { type: 'attack', target: 2, slot: 0 }), '嘲諷後打出：優先於通緝');
   reset();
-  // 決鬥
-  const du = give(0, 'duel'), bet = give(0, 'duel'); give(1, 'coin');
-  ok(!g.legal(0, { type: 'play', uid: du.uid, target: 1, slot: 1 }), '決鬥要押一張牌');
-  await g.act(0, { type: 'play', uid: du.uid, target: 1, slot: 1, bet: bet.uid });
-  ok(!P(1).pieces[1] && P(0).kills === 1 && P(0).attacksLeft === 1, '決鬥：買價大的贏，打掉對方同號位，算 1 次攻擊');
-  P(0).hand = []; const du2 = give(0, 'duel'), b2 = give(0, 'coin'); give(1, 'rob');
-  await g.act(0, { type: 'play', uid: du2.uid, target: 1, slot: 2, bet: b2.uid }); ok(!P(0).pieces[2] && P(1).kills === 1, '決鬥輸了：自己的棋子被打掉，算對方擊殺');
   reset();
   // 替身、黑幕
   const db = give(0, 'double'); await g.act(0, { type: 'play', uid: db.uid, slot: 3 });
