@@ -1,6 +1,6 @@
 // 各個性的勝率與行為差異：node tools/pers.js 局數 人數 模式 難度
 const vm = require('vm'), fs = require('fs'), path = require('path'), x = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(x);
-vm.runInContext(['data', 'icons', 'state', 'rules', 'ai', 'brain'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.Game=Game;this.PERS=PERS;this.Brain=Brain;this.CARD=CARD', x);
+vm.runInContext(['data', 'icons', 'state', 'rules', 'ai', 'brain', 'read'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.Game=Game;this.PERS=PERS;this.Brain=Brain;this.CARD=CARD', x);
 const [N, P, M, L] = [+process.argv[2] || 300, +process.argv[3] || 4, process.argv[4] || 'elim', process.argv[5] || 'smart'];
 (async () => { const r = {}, H = ['swap', 'curtain', 'double', 'decoy', 'disguise'];
   for (let i = 0; i < N; i++) {

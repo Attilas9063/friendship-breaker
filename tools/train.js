@@ -1,6 +1,6 @@
 // 訓練「超扯」：每局隨機微調倍率，看哪個方向贏比較多，再往那邊走。node tools/train.js elim|surv 秒數 [起點.json] → 印出統計（給 train.py 合併）
 const vm = require('vm'), fs = require('fs'), path = require('path'), x = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(x);
-vm.runInContext(['data', 'icons', 'state', 'rules', 'ai', 'brain'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.Game=Game;this.AI=AI', x);
+vm.runInContext(['data', 'icons', 'state', 'rules', 'ai', 'brain', 'read'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.Game=Game;this.AI=AI', x);
 const [M, SEC, FROM] = [process.argv[2] || 'elim', +process.argv[3] || 60, process.argv[4]], P = +(process.env.P || 4), SG = +(process.env.SG || .3);
 const K = ['cv', 'brk', 'atk', 'shield', 'ally', 'truce', 'black', 'bait', 'body', 'weak', 'tail', 'grudge', 'j.clerk', 'j.thief', 'j.warrior', 'j.shieldman', 'j.priest', 'j.worker', 'j.mage'], D = { weak: .25, tail: .15, grudge: .35 };
 const base = FROM ? JSON.parse(fs.readFileSync(FROM)) : Object.fromEntries(K.map(k => [k, D[k] ?? 1])), G = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());

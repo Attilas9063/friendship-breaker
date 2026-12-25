@@ -1,6 +1,6 @@
 const vm = require('vm'), fs = require('fs'), path = require('path'); let C;
 const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(ctx);
-vm.runInContext(['data','icons','state','rules','ai', 'brain'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'),'utf8')).join('\n')+';this.G=Game;this.S=S;this.C=C;', ctx); C = ctx.C;
+vm.runInContext(['data','icons','state','rules','ai', 'brain', 'read'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'),'utf8')).join('\n')+';this.G=Game;this.S=S;this.C=C;', ctx); C = ctx.C;
 const LITE = { MAX_PIECES: C.MAX_PIECES, SELL: C.SELL, UPGRADE: C.UPGRADE, COMP_BLOCKED: C.COMP_BLOCKED };
 vm.runInContext('Brain.on = () => false', ctx); // 舊規則檢查用舊 AI 的回應
 Object.assign(C, { MAX_PIECES: 10, SELL: true, UPGRADE: true, COMP_BLOCKED: true, SKILLS: true, KING_SCORE: 1, FRESH: true, ALLY_COST: 4, BREAK_COST: 4 }); // 舊規則的檢查用舊設定跑，現行規則在 tools/rules.js

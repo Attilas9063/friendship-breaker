@@ -35,7 +35,7 @@ const Brain = {
       m.wStamp = g.st.turnCount; m.mood = Math.random() < .72;
       m.wId = m.per === 'fun' ? S.pick(PERS).id : m.per;
     }
-    const b = { cv: 1, brk: 1, j: {}, atk: 1, prey: 0, shield: 1, ally: 1, truce: 1, econ: 1, black: 1, sway: 0, grudge: .35, bait: 1, low: 0, body: 1, tank: 1, chaos: 0, hide: 0, risk: 0, weak: .25, tail: .15 };
+    const b = { cv: 1, brk: 1, team: .8, feint: 1, save: 1, j: {}, atk: 1, prey: 0, shield: 1, ally: 1, truce: 1, econ: 1, black: 1, sway: 0, grudge: .35, bait: 1, low: 0, body: 1, tank: 1, chaos: 0, hide: 0, risk: 0, weak: .25, tail: .15 };
     if (AI.lv(g, pid) === 4) { // 超扯：照練出來的打法，個性只稍微影響想打誰
       const t = m.tuned || TUNED[g.st.mode === 'elim' && g.st.players.length >= 6 ? 'elim8' : g.st.mode] || {}, q = PER[m.per].w; Object.assign(b, t, { j: t.j || {} });
       ['prey', 'grudge', 'weak', 'tail', 'low', 'hide'].forEach(k => { if (q[k]) b[k] += q[k] * .2; }); return b;
@@ -61,6 +61,8 @@ const Brain = {
     if (x.type === 'betray' && x.by === pid) Brain.say(g, pid, 'stab');
     if (x.type === 'marksCleared') { m.cash[x.owner] = (m.cash[x.owner] ?? 2) + 3.2; if (x.owner === pid) Object.keys(m.hits).forEach(k => { m.hits[k] *= .75; }); } // 估計金幣：每回合收入扣掉平常花費
     if (x.type === 'spent') m.cash[x.by] = Math.max(0, (m.cash[x.by] ?? 2) - x.n);
+    if (x.type === 'atk' && x.by !== pid) (m.by ||= {})[x.target] = { by: x.by, t: g.st.turnCount }; // 誰在打誰，跟盟友集火用
+    if (Read.on(g, pid)) Read.observe(g, pid, x);
     if (x.type === 'hand') m.hand = { ...(m.hand || {}), [x.target]: { ids: x.ids.slice(), t: g.st.turnCount } };
   },
   // ---------- 局勢 ----------
@@ -92,6 +94,7 @@ const Brain = {
     x.bias = t => { // 個性想打誰（不受打不打得中影響）
       const hit = Math.min(2, m.hits[t.id] || 0), recent = m.tail[t.id] !== undefined && st.turnCount - m.tail[t.id] < n;
       return w.grudge * (hit * .5 + (m.grudge[t.id] ? .7 : 0)) + (m.prey === t.id ? w.prey : 0) + (t.alive === Math.min(...foes.map(p => p.alive)) && (surv || t.alive > 1 || x.lead > -1) ? w.weak : 0) + (recent ? w.tail : 0)
+        + (x.adv && m.by && m.by[t.id] && st.turnCount - m.by[t.id].t < n && S.allied(v, pid, m.by[t.id].by) ? w.team : 0) // 盟友剛打誰就跟著打誰
         + (w.low ? (hit ? .3 : -.3) + (recent ? 1.3 : 0) : 0); // 老狐狸：不主動得罪人，跟著別人打
     };
     x.V = t => { // 打掉對方一顆棋子值多少
@@ -101,8 +104,10 @@ const Brain = {
     };
     // 淘汰模式：打掉最後一顆會結束遊戲，自己會贏才收
     x.end = (t, gain) => { if (surv || t.alive > gain) return 0; const mine = x.score(me) + gain; return mine > Math.max(...foes.map(p => (p.id === t.id ? p.kills : x.score(p)))) ? 5 : x.L >= 3 ? -6 : -1.5; };
-    x.kingAt = t => AI.kingOf(g, pid, t.id);
-    x.attack = (t, slot) => (1 - x.block(t)) * (x.V(t) + (x.kingAt(t) === slot && slot !== null ? .8 : 0) + x.end(t, 1));
+    x.kingAt = t => AI.kingOf(g, pid, t.id); x.adv = L >= 3 && !m.noAdv; x.betray = () => .25;
+    x.kp = t => { const k = x.kingAt(t); return t.pieces.map((_, i) => (i === k ? 1 : 0)); };
+    if (Read.on(g, pid)) Read.use(x);
+    x.attack = (t, slot) => (1 - x.block(t)) * (x.V(t) + (slot !== null ? x.kp(t)[slot] * .8 : 0) + x.end(t, 1));
     x.best = () => Math.max(0, ...foes.filter(t => g.attackable(pid, t.id)).map(t => x.attack(t, x.kingAt(t))));
     x.pieceVal = i => (me.alive === 1 ? 9 : me.alive === 2 ? 1.8 : 1.1) + (me.pieces[i] === 'king' ? .3 * x.left + .3 : 0) + (me.jobs[i] ? Math.min(1, Brain.job(x, me.jobs[i]) * .6) : 0) - (me.decoys.includes(i) ? .3 : 0);
     return x;
@@ -178,8 +183,9 @@ const Brain = {
     }
     // 攻擊：不用錢，有次數就打
     if (me.attacksLeft > 0) foes.filter(t => g.attackable(pid, t.id)).forEach(t => {
-      const k = x.kingAt(t), slots = t.pieces.map((s, i) => (s !== 'empty' ? i : -1)).filter(i => i >= 0), s = k !== null ? k : S.pick(slots);
-      add({ type: 'attack', target: t.id, slot: s }, .12 + x.attack(t, k) + x.bias(t) * .4, 'attack');
+      const slots = S.shuffle(t.pieces.map((s, i) => (s !== 'empty' ? i : -1)).filter(i => i >= 0)), kp = x.kp(t), hi = slots.slice().sort((a, b) => kp[b] - kp[a])[0], lo = slots.slice().sort((a, b) => kp[a] - kp[b])[0];
+      const s = kp[hi] > 0 ? slots.find(i => kp[i] >= kp[hi] * .9) : slots[0], feint = x.adv && kp[s] >= .6 && me.attacksLeft >= 2 && x.block(t) > .3 && lo !== s && t.alive > 1;
+      add({ type: 'attack', target: t.id, slot: feint ? lo : s }, .12 + x.attack(t, s) + x.bias(t) * .4, 'attack'); // 知道國王在哪、還有兩次攻擊：先打小兵騙護盾，第二下才打國王
     });
     // 國王技能
     const sk = me.skill;
@@ -194,12 +200,12 @@ const Brain = {
     if (me.jobs.includes('priest') || me.kingJob === 'priest') me.grave.forEach((q, i) => add({ type: 'raise', i }, 1.2 + (q.king && !x.king ? 1.5 : q.job ? .3 : 0), 'raise'));
     if (me.jobs.includes('worker') || me.kingJob === 'worker') me.hand.forEach(c => { if (copyable(CARD[c.id])) add({ type: 'copy', uid: c.uid }, Math.min(1.2, Math.max(Brain.hold(x, c) ?? 0, ...Brain.play(x, c.id, c.uid).map(o => o.s), .05)), 'copy'); });
     // 花錢
-    const shields = me.hand.filter(c => c.id === 'shield').length, pr = id => g.price(pid, id), save = !x.king && me.alive > 1 && x.left > 2 ? 1 : 0;
+    const shields = me.hand.filter(c => c.id === 'shield').length, pr = id => g.price(pid, id), save = (!x.king && me.alive > 1 && x.left > 2 ? 1 : 0) + (x.adv && x.surv && !shields && x.danger > 1 && me.coins < 12 ? .8 * w.save : 0); // 生存模式留底牌：沒護盾時先別把錢花光
     if (m.bought < 6) {
       add({ type: 'buy', id: 'shield' }, ([1.02, .72, .4, .2][shields] ?? 0) * 0.95 * Math.min(1.35, .45 + x.danger * .33) * w.shield * (me.alive <= 2 ? 1.5 : 1) - cost(pr('shield')) - save * .15, 'buy');
       if (st.round > 1 && !has('roulette')) add({ type: 'buy', id: 'roulette' }, (foes.reduce((a, t) => a + .417 * (x.V(t) + x.end(t, 1) * .8), 0) + w.risk) * w.black * (w.low && v.round < 4 ? .6 : 1) - cost(pr('roulette')) - .15, 'buy');
       if (st.round > 1 && !has('duel') && me.attacksLeft > 0) { const best = Math.max(-9, ...foes.filter(t => g.attackable(pid, t.id)).map(t => { const kt = Math.ceil(t.alive / 2); return .5 * (kt * x.V(t) + x.end(t, kt)) - .5 * (me.alive === 1 ? 7 : Math.ceil(me.alive / 2) * 1.15); })); add({ type: 'buy', id: 'duel' }, (best + w.risk) * w.black - x.best() * .3 - cost(pr('duel')) - .1, 'buy'); }
-      if (me.coins >= 11 && !has('steal')) add({ type: 'buy', id: 'steal' }, .42 + (x.smart && ['sabotage', 'disarm', 'silence'].some(has) ? .2 * w.bait : 0) - cost(pr('steal')) - .05, 'buy');
+      if (me.coins >= 11 + (save ? 3 : 0) && !has('steal')) add({ type: 'buy', id: 'steal' }, .42 + (x.smart && ['sabotage', 'disarm', 'silence'].some(has) ? .2 * w.bait : 0) - cost(pr('steal')) - .05, 'buy');
       if (me.attacksLeft > 0 && me.coins >= 9 && !has('scatter')) add({ type: 'buy', id: 'scatter' }, Math.max(0, ...[0, 1, 2, 3, 4].map(s => foes.filter(p => g.canAttack(pid, p.id) && p.pieces[s] && p.pieces[s] !== 'empty').reduce((a, p) => a + x.attack(p, s), 0))) - x.best() * (me.attacksLeft <= 1 ? .9 : .5) - cost(pr('scatter')), 'buy');
       if (x.king && !me.stands.length && !has('double')) add({ type: 'buy', id: 'double' }, .5 + w.hide * .7 + (m.exposed ? .6 : 0) - cost(pr('double')) - .1, 'buy');
       if (m.exposed && x.king && !has('swap')) add({ type: 'buy', id: 'swap' }, .85 - cost(pr('swap')), 'buy');
@@ -218,11 +224,12 @@ const Brain = {
   },
   allyVal(x, t) { // 跟最會打自己的人結盟最划算；快死的人不如打掉
     const { w, m } = x, on = x.on(t); if (x.v.final || x.foes.length < 2) return -1;
-    return (on * .5 + .12 + (w.sway && t.id === x.top.id ? .5 : 0) - (t.alive <= 2 ? .4 : 0) - (m.grudge[t.id] ? .6 : 0) - (t.id === x.top.id && x.lead < -2 && !w.sway ? .3 : 0)) * w.ally - (w.ally < .5 ? .5 : 0) - (w.grudge > 1 ? (m.hits[t.id] || 0) * .6 : 0) - (w.sway && t.id !== x.top.id ? .5 : 0);
+    return (on * .5 + .12 + (w.sway && t.id === x.top.id ? .5 : 0) - (t.alive <= 2 ? .4 : 0) - (m.grudge[t.id] ? .6 : 0) - (x.betray(t) - .25) * .8 - (t.id === x.top.id && x.lead < -2 && !w.sway ? .3 : 0)) * w.ally - (w.ally < .5 ? .5 : 0) - (w.grudge > 1 ? (m.hits[t.id] || 0) * .6 : 0) - (w.sway && t.id !== x.top.id ? .5 : 0);
   },
   breakVal(x, t) { // 絕交要當場賺到才做
-    const { w, me } = x, gain = x.attack(t, x.kingAt(t)), other = Math.max(0, ...x.foes.filter(p => p.id !== t.id && x.g.attackable(x.pid, p.id)).map(p => x.attack(p, x.kingAt(p))));
-    let s = gain - other - .55 * w.brk + (x.late ? .6 : 0) + (x.foes.length <= 2 ? .6 : 0) + (t.id === x.top.id && x.score(t) >= x.score(me) + 2 ? .45 : 0);
+    const { w, me, m } = x, gain = x.attack(t, x.kingAt(t)), other = Math.max(0, ...x.foes.filter(p => p.id !== t.id && x.g.attackable(x.pid, p.id)).map(p => x.attack(p, x.kingAt(p))));
+    const drained = x.adv && m.used && m.used[t.id] && t.handCount <= 1 ? .5 : 0; // 盟友替我擋過、手牌也空了：吸乾就翻臉
+    let s = drained + (x.adv ? (x.betray(t) - .25) * .7 : 0) + gain - other - .55 * w.brk + (x.late ? .6 : 0) + (x.foes.length <= 2 ? .6 : 0) + (t.id === x.top.id && x.score(t) >= x.score(me) + 2 ? .45 : 0);
     if (w.sway) s += t.id === x.top.id ? 0 : 1.5; // 盟友不再是第一名就翻臉
     return s;
   },
@@ -233,6 +240,7 @@ const Brain = {
     r.sort((a, b) => b.k - a.k); const p = r[0]; if (p.k < .06) return { type: 'end' };
     const m = x.m; if (p.a.type === 'buy') { m.bought++; if (p.why === 'truce') m.truceAt = g.st.round; } if (p.a.type === 'sell') m.sold++; if (p.a.type === 'upgrade') m.upg++;
     if (p.a.type === 'play' && p.why === 'swap') m.exposed = false;
+    if (p.a.type === 'break' && m.used && m.used[p.a.target]) Read.talk(g, pid, 6);
     return p.a;
   },
   // ---------- 回應 ----------
@@ -248,14 +256,14 @@ const Brain = {
         const val = x.pieceVal(req.slot), by = id => req.cards.find(c => c.id === id && !c.virtual), vir = req.cards.find(c => c.virtual), o = [], foe = x.v.players[req.attacker], comp = me.alive > 1 ? .33 : 0;
         o.push({ r: null, s: comp });
         if (vir) o.push({ r: { uid: vir.uid }, s: val - .15 });
-        if (by('shield')) o.push({ r: { uid: by('shield').uid }, s: val - Math.min(.8, .6 / Math.max(.75, x.w.shield)) + nz });
+        if (by('shield')) o.push({ r: { uid: by('shield').uid }, s: val - Math.min(.8, .6 / Math.max(.75, x.w.shield)) + nz + (x.adv && x.king && me.pieces[req.slot] === 'guard' && Math.random() < .3 ? .35 * x.w.feint : 0) }); // 偶爾故意救小兵，讓人以為是國王
         if (by('frame')) req.frameTo.forEach(i => { const t = x.v.players[i]; o.push({ r: { uid: by('frame').uid, frameTo: i }, s: val - .42 + (x.free(pid, i) ? .1 + (i === x.top.id ? .25 : 0) : -.4) + (t.alive === 1 && !x.surv ? (x.lead > 1 ? 1 : -3) : 0) + nz }); });
         if (by('counter')) { const k = x.kingAt(foe), s = k !== null && req.counterSlots.includes(k) ? k : S.pick(req.counterSlots); o.push({ r: { uid: by('counter').uid, counterSlot: s }, s: comp - .25 + x.attack(foe, k) }); }
         return o.sort((a, b) => b.s - a.s)[0].r;
       }
       case 'resist': {
         const vir = req.options.find(c => c.virtual), c = vir || req.options.find(c => c.id === 'resist') || req.options[0]; if (!c) return null;
-        const need = vir ? .3 : L === 2 ? .4 : .58; // 便宜的騙牌大多吞下去，但留一點機率，免得被看透
+        const hb = Read.on(g, pid) ? Read.get(g, pid, req.by).bomb : 0, need = (vir ? .3 : L === 2 ? .4 : .58) - (hb >= 2 && ['sabotage', 'virus', 'steal'].includes(req.card) ? .22 : 0); // 他習慣先拆手牌再打：這張就要擋 // 便宜的騙牌大多吞下去，但留一點機率，免得被看透
         return Math.random() < Math.max(.12, 1 / (1 + Math.exp(-(Brain.harm(x, req.card) - need) / .13))) ? c.uid : null;
       }
       case 'allyDefend': { const t = x.v.players[req.victim], sh = me.hand.filter(c => c.id === 'shield').length; return sh >= 2 ? Math.random() < .7 : t.alive <= 1 && !x.surv && x.lead < 0; }
@@ -276,7 +284,7 @@ const AI_INFO = [
   { id: 'fool', short: '只會打和擋', who: '第一次玩', can: '看到人就打；有護盾、抵抗就用。', no: '不買東西、不升級、不結盟，也不會用紅、黃、黑牌。' },
   { id: 'dumb', short: '會用牌，但沒策略', who: '剛學會規則', can: '會買護盾、升級職業、用大部分的牌，會答應結盟。', no: '沒有策略，偷看過的情報馬上就忘。' },
   { id: 'normal', short: '有個性，偶爾失誤', who: '普通真人', can: '有個性；會看划不划算、賺錢、找盟友、挑時機背叛。', no: '不會騙牌、不會記誰用過什麼，偶爾失誤。' },
-  { id: 'smart', short: '會騙牌、補刀、算背叛時機', who: '真人高手', can: '有個性，加上全部戰術：騙牌、便宜的攻擊就吞下去、記得誰剛用掉抵抗和護盾、補刀、公開領先者的國王、快死時停戰自保。', no: '很少失誤。' },
+  { id: 'smart', short: '會騙牌、補刀、算背叛時機', who: '真人高手', can: '有個性，加上全部戰術：騙牌、便宜的攻擊就吞下去、記得誰剛用掉抵抗和護盾、補刀、公開領先者的國王、快死時停戰自保。還會讀你的習慣，被騙過就學乖，同一個房間連續玩會記得上一局的你。', no: '會被演戲騙到，但騙不了太多次。' },
   { id: 'crazy', short: '打法是自我對打幾萬場練出來的', who: '算牌機器', can: '有點屌的全部，再加上推理國王位置，而且打法是自己跟自己對打好幾萬場練出來的，每種人數和模式各有一套。', no: '看不到的牌它也只能猜，還是會輸給運氣。' },
 ];
 const AIHelp = {

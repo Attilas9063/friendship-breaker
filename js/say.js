@@ -23,13 +23,13 @@ const Say = {
     const row = (k, cls) => h('div', { class: `say-row ${cls}` }, Say[k].map((t, i) => h('button', { class: 'btn', onclick: () => Say.send(k, i) }, t)));
     $('#stage').append(h('div', { class: 'say-pop' }, row('E', 'em'), row('S', 'em'), row('W', 'wd')));
   },
-  show(ev) { // 從那個人的座位冒出來
-    if (!App.cfg.say || !Say.ok(ev.k, ev.i) || !UI.g) return;
+  show(ev) { // 從那個人的座位冒出來；A＝AI 專用台詞（真人不能傳）
+    const txt = ev.k === 'A' ? AI_LINES[ev.i] : Say.ok(ev.k, ev.i) && Say[ev.k][ev.i]; if (!App.cfg.say || !txt || !UI.g) return;
     const st = $('#stage').getBoundingClientRect(), k = st.width / 1120, el = ev.pid === UI.me ? null : document.querySelector(`.seat-o[data-pid="${ev.pid}"]`);
     let x = 560, y = 372, d = 'n';
     if (ev.pid !== UI.me) { if (!el) return; const r = el.getBoundingClientRect(); d = el.classList.contains('d-w') ? 'w' : el.classList.contains('d-e') ? 'e' : 's'; x = ((d === 'w' ? r.right : d === 'e' ? r.left : r.left + r.width / 2) - st.left) / k; y = ((d === 's' ? r.bottom : r.top + r.height / 2) - st.top) / k; }
     document.querySelectorAll(`.say[data-pid="${ev.pid}"]`).forEach(e => e.remove());
-    const e = h('div', { class: `say k-${ev.k} at-${d}`, 'data-pid': ev.pid, style: `left:${x}px;top:${y}px` }, h('span', {}, Say[ev.k][ev.i]));
+    const e = h('div', { class: `say k-${ev.k === 'A' ? 'W' : ev.k} at-${d}`, 'data-pid': ev.pid, style: `left:${x}px;top:${y}px` }, h('span', {}, txt));
     $('#stage').append(e); Sfx.play('say'); setTimeout(() => e.remove(), ev.k === 'S' ? 3000 : 2600);
   },
 };

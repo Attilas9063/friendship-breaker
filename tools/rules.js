@@ -1,7 +1,7 @@
 // 現行規則的檢查：node tools/rules.js
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const ctx = { console, setTimeout, clearTimeout, Math, Date, JSON, Promise }; vm.createContext(ctx);
-vm.runInContext(['data','icons','state','rules','ai', 'brain'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.G=Game;this.S=S;this.C=C;', ctx);
+vm.runInContext(['data','icons','state','rules','ai', 'brain', 'read'].map(f => fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8')).join('\n') + ';this.G=Game;this.S=S;this.C=C;', ctx);
 const { G, S, C } = ctx; let bad = 0;
 const ok = (n, x) => { console.log(x ? '✔' : '✘', n); if (!x) bad++; };
 const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skills: false, io: {} }), st = g.st;
@@ -72,6 +72,14 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     const rate = (id, hand) => { let n = 0; for (let i = 0; i < 200; i++) { sm(); hand.forEach(h => give(p[1], h)); const c = give(p[1], 'resist'); p[1].coins = 5; if (B.decide(g, 1, { kind: 'resist', by: 0, card: id, options: [{ ...c }] })) n++; } return n / 200; };
     const cheap = rate('steal', ['investigate', 'release']), big = rate('disarm', ['shield', 'peek']); ok(`騙牌：被奪取大多吞下去（${(cheap * 100).toFixed(0)}% 擋）、被繳械幾乎都擋（${(big * 100).toFixed(0)}%）`, cheap > .04 && cheap < .4 && big > .9);
     sm(); g.st.turn = 0; for (const q of p) q.hand = []; give(p[1], 'shield'); const real = p[1].hand[0], see = JSON.stringify(g.view(0).players[1]); ok('AI 看不到別人的手牌和國王', !see.includes(real.uid) && !see.includes('king"')); }
+  // 讀習慣
+  { const R = vm.runInContext('Read', ctx), A = vm.runInContext('AI', ctx); R.forget();
+    const mkh = () => { const g = new G({ names: ['你', 'B', 'C', 'D'], humans: [0], aiLevel: 'smart', io: {} }), h = g.st.players.find(q => q.human).id, a = g.st.players.find(q => !q.human).id; return [g, h, a]; };
+    let [g, h, a] = mkh(); for (let i = 0; i < 3; i++) { R.observe(g, a, { type: 'atk', by: a, target: h, slot: 1, hand: 3 }); R.observe(g, a, { type: 'blocked', by: a, target: h, slot: 1 }); R.observe(g, a, { type: 'killed', target: h, slot: 1, king: false }); }
+    ok('讀習慣：演戲三次後不信他擋的是國王，也寫進觀察', R.trust(R.get(g, a, h)) < .3 && R.notes(g, a, h)[0].x.includes('愛演戲'));
+    R.save(g); const nm = g.name(a); const g2 = new G({ names: ['你', nm, 'X', 'Y'], humans: [0], aiLevel: 'smart', io: {} }), h2 = g2.st.players.find(q => q.human).id, a2 = g2.st.players.find(q => q.name === nm).id;
+    ok('讀習慣：下一局還記得', R.trust(R.get(g2, a2, h2)) < .4); R.forget(); const [g3, h3, a3] = mkh(); ok('讀習慣：回主選單就忘', R.trust(R.get(g3, a3, h3)) === .5);
+    [g] = [new G({ names: ['A','B','C','D'], humans: [], aiLevel: 'crazy', io: {} })]; ok('一般以下不讀習慣', R.on(g, 0) && !R.on(new G({ names: ['A','B','C','D'], humans: [], aiLevel: 'normal', io: {} }), 0)); }
   // 紅、黃分開
   { const Y = ['reveal', 'truce', 'wind', 'tax', 'bounty', 'shuffle', 'wanted', 'investigate', 'intel', 'taunt'], CD = vm.runInContext('CARDS', ctx), w = k => CD.filter(c => c.color === k).reduce((a, c) => a + c.weight, 0);
     ok('黃色 10 種、每人份 藍15 紅10 黃12 綠17', CD.filter(c => c.color === 'yellow').map(c => c.id).sort().join() === Y.slice().sort().join() && ['blue', 'red', 'yellow', 'green'].map(w).join() === '15,10,12,17');
@@ -112,6 +120,6 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   // 洞察
   [g, p] = mk(); sk(p[0], 'insight'); give(p[1], 'peek'); give(p[1], 'rob'); await g.act(0, { type: 'skill', target: 1 }); ok('洞察：只有自己看到全部手牌', seenBy(g, 0).includes('窺探、搶劫') && !seenBy(g, 2).includes('窺探、搶劫'));
   { const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), ver = /VERSION = 'v([\d.]+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8'))[1], q = [...html.matchAll(/(?:src|href)="(?:js|css)[^"]*"/g)].map(m => m[0]);
-    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 18 && q.every(x => x.endsWith(`?v=${ver}"`))); }
+    ok('index.html 的載入版本號都等於遊戲版本（避免瀏覽器用舊檔）', q.length === 19 && q.every(x => x.endsWith(`?v=${ver}"`))); }
   console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0);
 })();

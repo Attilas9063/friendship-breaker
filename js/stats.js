@@ -16,6 +16,7 @@ const Stats = {
     let best = null; s.vs.forEach((row, i) => row.forEach((n, j) => { if (n >= 3 && (!best || n > best.n)) best = { n, i, j }; }));
     if (best) r.push({ icon: '😡', name: '宿敵', who: `${s.p[best.i].name} → ${s.p[best.j].name}`, note: `打了 ${best.n} 次` });
     const pers = s.p.filter(x => x.per); if (pers.length) r.push({ icon: '🎭', name: 'AI 個性揭曉', who: '', note: pers.map(x => `${x.name}＝${x.per}`).join('、'), wide: true });
+    if (s.read && s.read.length) r.push({ icon: '🧠', name: 'AI 對你的觀察', who: '', note: s.read.map(x => `${x.ai}：「${s.p.filter(p => p.human).length > 1 ? x.who + '，' : ''}${x.text}」`).join('\n'), wide: true });
     const peace = s.p.filter(x => !x.atk); if (peace.length) r.push({ icon: '🕊️', name: '和平主義者', who: peace.map(x => x.name).join('、'), note: '整局沒攻擊過' });
     return r;
   },
@@ -23,7 +24,7 @@ const Stats = {
   COLS: [['擊殺', 'kill'], ['失去', 'lost'], ['攻擊', 'atk'], ['被擋', 'blocked'], ['被打', 'def'], ['擋下', 'blk'], ['結盟', 'ally'], ['絕交', 'brk'], ['花費', 'spend'], ['出牌', 'used']],
   show(r) {
     const s = r.stats, body = h('div', { class: 'stats' }), tabs = h('div', { class: 'tabs' }), box = h('div', { class: 'stats-box' });
-    const pages = [['🏅 稱號', () => h('div', { class: 'award-grid' }, Stats.awards(s).map(a => h('div', { class: `award ${a.wide ? 'wide' : ''}` }, h('span', { class: 'ic' }, a.icon), h('div', {}, h('small', {}, a.name), h('b', {}, a.who), h('small', {}, a.note)))))],
+    const pages = [['🏅 稱號', () => h('div', { class: 'award-grid' }, Stats.awards(s).sort((a, b) => (b.icon === '🧠') - (a.icon === '🧠')).map(a => h('div', { class: `award ${a.wide ? 'wide' : ''}` }, h('span', { class: 'ic' }, a.icon), h('div', {}, h('small', {}, a.name), h('b', {}, a.who), h('small', {}, a.note)))))],
       ['👥 玩家', () => h('table', { class: 'table-info' }, h('tr', {}, ['玩家', ...Stats.COLS.map(c => c[0])].map(t => h('th', {}, t))), s.p.map(p => h('tr', {}, h('td', {}, p.name + (p.per ? `（${p.per}）` : '')), Stats.COLS.map(c => h('td', {}, p[c[1]])))))],
       ['🂠 出牌', () => h('table', { class: 'table-info' }, h('tr', {}, ['牌', '打出', '拿到', '買', '賣'].map(t => h('th', {}, t))), Stats.cards(s).map(x => h('tr', {}, [`${ICON.card(x.c.id)} ${x.c.name}`, x.u, x.g, x.b, x.x].map(t => h('td', {}, t)))))]];
     const go = i => { [...tabs.children].forEach((b, j) => b.classList.toggle('on', i === j)); box.innerHTML = ''; box.append(pages[i][1]()); };

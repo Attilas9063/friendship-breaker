@@ -21,6 +21,7 @@ const Update = {
 };
 const Screens = {
   menu() {
+    Read.forget(); // 回主選單：AI 忘記你的習慣
     App.stop(); if (Lobby.role) Lobby.leave();
     Update.check();
     const soon = t => h('button', { class: 'btn off', onclick: () => toast('即將推出') }, t, h('span', { class: 'soon' }, '即將推出'));
