@@ -50,7 +50,7 @@ const Dlg = {
   cardView(c) {
     const g = UI.g, can = UI.free() && g.cardTargets(UI.me, c.uid).length > 0, d = CARD[c.id], sp = g.sellPrice(c, UI.me);
     const cp = { type: 'copy', uid: c.uid }, copy = S.jobs(g.P(UI.me), 'worker') > 0 && copyable(d);
-    const why = !UI.myTurn() ? '還沒輪到你' : d.target === 'respond' ? '藍色牌：別人對你行動時才能使用' : '目前沒有合法目標';
+    const why = !UI.myTurn() ? '還沒輪到你' : d.target === 'respond' ? '藍色牌：別人對你行動時才能使用' : g.whyNot(UI.me, { type: 'play', uid: c.uid });
     const dd = Dlg.open(h('div', {},
       h('div', { class: 'row' }, Cards.el(c.id, { uid: c.uid, big: true, shop: c.shop, copy: c.copy }), Cards.el(c.id, { uid: c.uid, big: true, back: true, shop: c.shop, copy: c.copy })),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', disabled: !can, onclick: () => { dd.close(); Dlg.useCard(c); } }, '使用'),
@@ -69,7 +69,14 @@ const Dlg = {
   // 選目標（手牌和狡詐共用）
   async target(id, list, play) {
     const g = UI.g, d = CARD[id];
-    if (['none', 'purify', 'release', 'roulette'].includes(d.target)) return play({});
+    if (['none', 'purify', 'release', 'roulette', 'grenade'].includes(d.target)) return play({});
+    if (d.target === 'bomber') { // 先選自己的小兵，再選對手的棋子；最後一顆要再確認
+      const me = g.P(UI.me);
+      return UI.startTarget('自殺客：點選你要犧牲的小兵', S.guardSlots(me).map(slot => ({ slot })), o => UI.startTarget(`自殺客：${o.slot + 1} 號位要跟誰同歸於盡？點選對手的一顆棋子`, list, async t => {
+        if (S.alive(me) === 1 && !await Dlg.confirm('🧨 這是你最後一顆棋子，用了你也會出局。確定嗎？', '')) return;
+        play({ ...t, own: o.slot });
+      }));
+    }
     if (d.target === 'slotNo') {
       const s = await Dlg.choose(`${d.name}：選一個號位`, list.map(t => ({ label: `${t.slot + 1} 號位`, value: t.slot })));
       if (s !== null) play({ slot: s });
@@ -237,7 +244,7 @@ const Dlg = {
   shop() {
     const g = UI.g;
     const items = [];
-    const dim = () => items.forEach(([e, pr]) => { e.style.filter = g.P(UI.me).coins < pr ? 'grayscale(.8) brightness(.55)' : ''; });
+    const dim = () => items.forEach(([e, pr]) => { e.style.filter = g.P(UI.me).coins < pr || g.soldOut(g.P(UI.me), e.dataset.cid) ? 'grayscale(.8) brightness(.55)' : ''; });
     const grid = h('div', { class: 'shop-grid' }, CARDS.filter(c => g.price(UI.me, c.id) !== null).sort(Cards.byColor).map(c => {
       const pr = g.price(UI.me, c.id);
       const e = Cards.el(c.id, { price: pr, onclick: async () => {
@@ -246,10 +253,11 @@ const Dlg = {
             h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => d.close() }, '關閉'))), { title: `${c.no} ${c.name}`, x: false });
           return;
         }
+        if (g.soldOut(g.P(UI.me), c.id)) return toast('🚫 這張牌每輪限買 1 張');
         if (!UI.free()) return toast('只能在自己的回合購買');
         if (await Dlg.confirm(`購買「${c.name}」，${pr} 金幣？`, c.desc)) { await UI.g.humanAct({ type: 'buy', id: c.id }, UI.me); coins.textContent = `你有 💰 ${g.P(UI.me).coins}`; dim(); }
       } });
-      items.push([e, pr]); return e;
+      e.dataset.cid = c.id; items.push([e, pr]); return e;
     }));
     dim();
     const coins = h('div', { class: 'hint', style: 'text-align:left;font-size:1.1em' }, `你有 💰 ${g.P(UI.me).coins}`);

@@ -145,6 +145,8 @@ const Brain = {
       case 'scatter': return each((_, t) => { const hit = foes.filter(p => g.canAttack(pid, p.id) && p.pieces[t.slot] && p.pieces[t.slot] !== 'empty'); return hit.reduce((a, p) => a + x.attack(p, t.slot), 0) - (me.attacksLeft <= 1 ? x.best() * .9 : x.best() * .5); });
       case 'duel': return each(t => { const kt = Math.ceil(t.alive / 2), km = Math.ceil(me.alive / 2), lose = me.alive === 1 ? 7 : km * 1.15; return .5 * (kt * x.V(t) + x.end(t, kt)) - .5 * lose - x.best() * (me.attacksLeft <= 1 ? .8 : .3) + w.risk + (w.black - 1) * .5 + chaos * .3; });
       case 'roulette': return each(() => foes.reduce((a, t) => a + .417 * (x.V(t) + x.end(t, 1) * .8), 0) * (x.w.low && v.round < 4 ? .7 : 1) + w.risk + (w.black - 1) * .4 + chaos * .4);
+      case 'grenade': return x.late ? [] : each(() => Brain.bombVal(x) - x.best() * (me.attacksLeft <= 1 ? .8 : .3));
+      case 'bomber': { const own = Brain.martyr(x); return own < 0 ? [] : each((t, a) => Brain.crashVal(x, t, a.slot, own) - x.best() * (me.attacksLeft <= 1 ? .8 : .3)).map(o => ({ t: { ...o.t, own }, s: o.s })); }
       case 'wanted': return each(t => (t.id === x.top.id ? .5 : .22) + Math.min(.5, x.danger * .16) + (v.bounties.some(b => b.target === t.id) ? .3 : 0) + (m.hits[t.id] ? w.grudge * .2 : 0) - (g.attackable(pid, t.id) ? 0 : .1));
       case 'taunt': return each(() => -.6 + me.hand.filter(c => c.id === 'shield').length * .22 + (me.toughShield ? .2 : 0) + chaos);
       case 'bounty': return each(t => (me.coins < 5 ? -1 : (t.id === x.top.id && x.lead < 0 ? .3 : -.1) + (v.taunts.some(k => k.target === t.id) ? .35 : 0) + chaos * .2)).map(o => ({ t: { ...o.t, amount: Math.max(1, Math.min(3, me.coins - 3)) }, s: o.s }));
@@ -167,6 +169,15 @@ const Brain = {
       case 'replace': { const junk = me.hand.filter(c => c.uid !== uid && !Brain.useful(x, c)); return junk.length >= 2 ? [{ t: { uids: junk.map(c => c.uid) }, s: junk.length * .16 }] : []; }
     }
     return [];
+  },
+  bombVal(x) { // 手雷：每個人（含自己）被炸到的機率一樣
+    const { me, w } = x, n = x.foes.length + 1, own = me.pieces.map((s, i) => (s !== 'empty' ? i : -1)).filter(i => i >= 0);
+    return (x.foes.reduce((a, t) => a + x.V(t) + x.end(t, 1) * .8, 0) - own.reduce((a, i) => a + x.pieceVal(i), 0) / own.length) / n + w.risk + (w.black - 1) * .3 + w.chaos * .3;
+  },
+  martyr(x) { const gs = x.me.pieces.map((s, i) => (s === 'guard' ? i : -1)).filter(i => i >= 0); return gs.length ? gs.sort((a, b) => x.pieceVal(a) - x.pieceVal(b))[0] : -1; }, // 最不可惜的小兵
+  crashVal(x, t, slot, own) { // 自殺客：一換一，分數不變；確定是國王或要收尾時才划算
+    let end = 0; if (!x.surv && (t.alive === 1 || x.me.alive === 1)) end = x.score(x.me) > Math.max(...x.foes.map(p => x.score(p) - (p.id === t.id ? 1 : 0))) ? 5 : -6;
+    return x.V(t) + x.kp(t)[slot] * .8 + end - (x.surv || x.me.alive > 1 ? x.pieceVal(own) : 0) + (x.w.black - 1) * .3;
   },
   useful(x, c) { const h = Brain.hold(x, c); if (h !== null) return h >= .3; const r = Brain.play(x, c.id === 'replace' ? '' : c.id, c.uid); return r.some(o => o.s > .2); },
   // ---------- 自己的回合：列出所有動作，挑分數最高的 ----------
@@ -205,6 +216,8 @@ const Brain = {
       add({ type: 'buy', id: 'shield' }, ([1.02, .72, .4, .2][shields] ?? 0) * 0.95 * Math.min(1.35, .45 + x.danger * .33) * w.shield * (me.alive <= 2 ? 1.5 : 1) - cost(pr('shield')) - save * .15, 'buy');
       if (st.round > 1 && !has('roulette')) add({ type: 'buy', id: 'roulette' }, (foes.reduce((a, t) => a + .417 * (x.V(t) + x.end(t, 1) * .8), 0) + w.risk) * w.black * (w.low && v.round < 4 ? .6 : 1) - cost(pr('roulette')) - .15, 'buy');
       if (st.round > 1 && !has('duel') && me.attacksLeft > 0) { const best = Math.max(-9, ...foes.filter(t => g.attackable(pid, t.id)).map(t => { const kt = Math.ceil(t.alive / 2); return .5 * (kt * x.V(t) + x.end(t, kt)) - .5 * (me.alive === 1 ? 7 : Math.ceil(me.alive / 2) * 1.15); })); add({ type: 'buy', id: 'duel' }, (best + w.risk) * w.black - x.best() * .3 - cost(pr('duel')) - .1, 'buy'); }
+      if (st.round > 1 && !x.late && !has('grenade') && me.attacksLeft > 0) add({ type: 'buy', id: 'grenade' }, Brain.bombVal(x) - x.best() * .5 - cost(pr('grenade')) - .1, 'buy');
+      if (st.round > 1 && !has('bomber') && me.attacksLeft > 0) { const own = Brain.martyr(x); if (own >= 0) add({ type: 'buy', id: 'bomber' }, Math.max(-9, ...foes.filter(t => g.attackable(pid, t.id)).flatMap(t => t.pieces.map((s, i) => (s !== 'empty' ? Brain.crashVal(x, t, i, own) : -9)))) - x.best() * .5 - cost(pr('bomber')) - .1, 'buy'); }
       if (me.coins >= 11 + (save ? 3 : 0) && !has('steal')) add({ type: 'buy', id: 'steal' }, .42 + (x.smart && ['sabotage', 'disarm', 'silence'].some(has) ? .2 * w.bait : 0) - cost(pr('steal')) - .05, 'buy');
       if (me.attacksLeft > 0 && me.coins >= 9 && !has('scatter')) add({ type: 'buy', id: 'scatter' }, Math.max(0, ...[0, 1, 2, 3, 4].map(s => foes.filter(p => g.canAttack(pid, p.id) && p.pieces[s] && p.pieces[s] !== 'empty').reduce((a, p) => a + x.attack(p, s), 0))) - x.best() * (me.attacksLeft <= 1 ? .9 : .5) - cost(pr('scatter')), 'buy');
       if (x.king && !me.stands.length && !has('double')) add({ type: 'buy', id: 'double' }, .5 + w.hide * .7 + (m.exposed ? .6 : 0) - cost(pr('double')) - .1, 'buy');

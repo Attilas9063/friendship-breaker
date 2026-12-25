@@ -12,45 +12,47 @@ const C = {
 
 // color: blue 回應 / red 直接傷害他人（可以抵抗）/ yellow 影響他人但不直接傷害（不能抵抗）/ green 主動不影響他人 / black 特別強的牌（規劃書 v2.20 第 21 節）
 // target: none 無目標 | ownGuard 自己的小兵 | anySlot 他人有棋子的位置 | handPlayer 有手牌的他人 | player 其他玩家 | slotNo 號位 | respond 只能回應
-//         standGuard 替身的小兵 | duelPlayer 決鬥的對手| roulette 死亡輪盤| convertSlot 策反（2 顆以上的他人棋子）
-// noShop：商店不賣（noSale 另外表示不能出售）
+//         standGuard 替身的小兵 | duelPlayer 決鬥的對手| roulette 死亡輪盤 | grenade 手雷 | bomber 自殺客（另帶 own＝自己的小兵） | convertSlot 策反（2 顆以上的他人棋子）
+// noShop：商店不賣（noSale 另外表示不能出售）；limit：商店每輪最多買幾張
 const CARDS = [
   { id: 'shield', no: '101', name: '護盾', color: 'blue', price: 4, weight: 5, target: 'respond', desc: '被攻擊時打出，擋下這次攻擊。' },
-  { id: 'disguise', no: '103', name: '偽裝', color: 'blue', price: 2, weight: 2, target: 'respond', desc: '被窺探或揭露時打出，讓對方得到相反的情報。' },
-  { id: 'frame', no: '105', name: '嫁禍', color: 'blue', price: 3, weight: 2, target: 'respond', desc: '被攻擊時打出，把攻擊轉到你指定玩家的同號位，對方可以再擋；得分算原攻擊者的。' },
-  { id: 'counter', no: '106', name: '反擊', color: 'blue', price: 2, weight: 2, target: 'respond', desc: '被攻擊後打出，免費攻擊攻擊者一次，對方可以擋。' },
-  { id: 'double', no: '102', name: '替身', color: 'green', price: 4, weight: 2, target: 'standGuard', desc: '指定自己的一顆小兵：下次國王被命中時，國王和那顆小兵換位，這次攻擊無效（對方只會看到被「護盾」擋下）。' },
-  { id: 'curtain', no: '104', name: '黑幕', color: 'green', price: 3, weight: 3, target: 'none', desc: '到你的下回合之前，所有人窺探你都只看到全黑，揭露也是所有人看到全黑。' },
-  { id: 'coin', no: '301', name: '金幣', color: 'green', price: 0, weight: 3, target: 'none', noSale: true, noShop: true, desc: '獲得 5 金幣。' },
-  { id: 'peek', no: '302', name: '窺探', color: 'green', price: 3, weight: 3, target: 'anySlot', desc: '偷看一個位置，只有你知道。' },
-  { id: 'reveal', no: '501', name: '揭露', color: 'yellow', price: 3, weight: 2, target: 'anySlot', desc: '公開一個位置，所有人都看到。' },
-  { id: 'swap', no: '303', name: '換位', color: 'green', price: 3, weight: 3, target: 'ownGuard', desc: '自己的國王與一顆小兵互換位置。' },
-  { id: 'steal', no: '202', name: '奪取', color: 'red', price: 3, weight: 2, target: 'handPlayer', desc: '隨機拿走目標的一張手牌。' },
-  { id: 'truce', no: '502', name: '停戰', color: 'yellow', price: 5, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。只剩兩人決戰時不能用。' },
-  { id: 'scatter', no: '204', name: '散射', color: 'red', price: 5, weight: 1, target: 'slotNo', desc: '攻擊所有對手的同一個號位，每人各自防禦。算 1 次攻擊。' },
-  { id: 'wind', no: '503', name: '大風吹', color: 'yellow', price: 6, weight: 1, target: 'none', desc: '所有玩家把手上全部的牌，傳給順時針的下一個人。' },
-  { id: 'resist', no: '108', name: '抵抗', color: 'blue', price: 4, weight: 2, target: 'respond', desc: '別人對你用紅色牌時打出，擋下這張牌。黃色牌、黑色牌和攻擊都不能擋。' },
-  { id: 'purify', no: '109', name: '淨化', color: 'blue', price: 5, weight: 1, target: 'purify', desc: '消除自己所有的負面效果（繳械、限制、沉默）。在自己的回合使用；被別人用沉默時，可以直接打出擋下。' },
-  { id: 'release', no: '110', name: '解除', color: 'blue', price: 5, weight: 1, target: 'release', desc: '在自己的回合使用：全場的通緝和嘲諷立刻取消。' },
-  { id: 'bounty', no: '505', name: '懸賞', color: 'yellow', price: 2, weight: 1, target: 'bounty', desc: '自己輸入金額；第一個打掉目標任一顆棋子的人拿走賞金；到你的下回合還沒人拿就退還。' },
-  { id: 'investigate', no: '508', name: '調查', color: 'yellow', price: 5, weight: 1, target: 'other', desc: '偷看目標的國王技能。' },
-  { id: 'disarm', no: '206', name: '繳械', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能攻擊。' },
-  { id: 'limit', no: '207', name: '限制', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合跳過抽牌階段（受擊補償照常）。' },
-  { id: 'silence', no: '208', name: '沉默', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能使用功能牌。' },
-  { id: 'taunt', no: '510', name: '嘲諷', color: 'yellow', price: 5, weight: 1, target: 'none', desc: '到你的下回合之前，其他人只能攻擊你（和通緝同時存在時，後打出的優先）。' },
-  { id: 'wanted', no: '507', name: '通緝', color: 'yellow', price: 5, weight: 1, target: 'other', desc: '到你的下回合之前，其他人只能攻擊目標玩家（和嘲諷同時存在時，後打出的優先）。' },
-  { id: 'sabotage', no: '210', name: '破壞', color: 'red', price: 5, weight: 1, target: 'handPlayer', desc: '目標從自己的手牌中選 2 張棄掉（不到 2 張就全棄）。' },
-  { id: 'virus', no: '211', name: '洗牌', color: 'red', price: 3, weight: 1, target: 'handPlayer', desc: '目標棄掉全部手牌，再從公共牌區抽回同樣張數。' },
-  { id: 'rob', no: '212', name: '搶劫', color: 'red', price: 6, weight: 1, target: 'other', noShop: true, desc: '拿走目標的全部金幣。商店不賣，只能抽到。' },
-  { id: 'tax', no: '504', name: '稅收', color: 'yellow', price: 0, weight: 1, target: 'none', noShop: true, desc: '其他玩家每人給你 1 金幣。商店不賣；賣價＝玩家數 -1。' },
-  { id: 'divide', no: '215', name: '離間', color: 'red', price: 5, weight: 1, target: 'allied', desc: '強制解除兩名其他玩家的盟約。' },
-  { id: 'shuffle', no: '506', name: '亂序', color: 'yellow', price: 2, weight: 1, target: 'shufflePlayer', desc: '把目標的所有棋子隨機重新排列，大家對他的情報全部失效。' },
-  { id: 'intel', no: '509', name: '情報', color: 'yellow', price: 5, weight: 1, target: 'handPlayer', desc: '觀看目標玩家的所有手牌。' },
-  { id: 'decoy', no: '305', name: '誘餌', color: 'green', price: 3, weight: 1, target: 'decoyGuard', desc: '偷偷指定自己的一顆小兵：下次有棋子確定要被打掉時，改由這顆頂替倒下。' },
-  { id: 'replace', no: '306', name: '替換', color: 'green', price: 2, weight: 2, target: 'none', desc: '丟掉任意張手牌，從公共牌區抽回同樣張數。' },
+  { id: 'disguise', no: '102', name: '偽裝', color: 'blue', price: 2, weight: 2, target: 'respond', desc: '被窺探或揭露時打出，讓對方得到相反的情報。' },
+  { id: 'frame', no: '103', name: '嫁禍', color: 'blue', price: 3, weight: 2, target: 'respond', desc: '被攻擊時打出，把攻擊轉到你指定玩家的同號位，對方可以再擋；得分算原攻擊者的。' },
+  { id: 'counter', no: '104', name: '反擊', color: 'blue', price: 2, weight: 2, target: 'respond', desc: '被攻擊後打出，免費攻擊攻擊者一次，對方可以擋。' },
+  { id: 'double', no: '401', name: '替身', color: 'green', price: 4, weight: 2, target: 'standGuard', desc: '指定自己的一顆小兵：下次國王被命中時，國王和那顆小兵換位，這次攻擊無效（對方只會看到被「護盾」擋下）。' },
+  { id: 'curtain', no: '402', name: '黑幕', color: 'green', price: 3, weight: 3, target: 'none', desc: '到你的下回合之前，所有人窺探你都只看到全黑，揭露也是所有人看到全黑。' },
+  { id: 'coin', no: '403', name: '金幣', color: 'green', price: 0, weight: 3, target: 'none', noSale: true, noShop: true, desc: '獲得 5 金幣。' },
+  { id: 'peek', no: '404', name: '窺探', color: 'green', price: 3, weight: 3, target: 'anySlot', desc: '偷看一個位置，只有你知道。' },
+  { id: 'reveal', no: '301', name: '揭露', color: 'yellow', price: 3, weight: 2, target: 'anySlot', desc: '公開一個位置，所有人都看到。' },
+  { id: 'swap', no: '405', name: '換位', color: 'green', price: 3, weight: 3, target: 'ownGuard', desc: '自己的國王與一顆小兵互換位置。' },
+  { id: 'steal', no: '201', name: '奪取', color: 'red', price: 3, weight: 2, target: 'handPlayer', desc: '隨機拿走目標的一張手牌。' },
+  { id: 'truce', no: '302', name: '停戰', color: 'yellow', price: 5, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。只剩兩人決戰時不能用。' },
+  { id: 'scatter', no: '202', name: '散射', color: 'red', price: 5, weight: 1, target: 'slotNo', desc: '攻擊所有對手的同一個號位，每人各自防禦。算 1 次攻擊。' },
+  { id: 'wind', no: '303', name: '大風吹', color: 'yellow', price: 6, weight: 1, target: 'none', desc: '所有玩家把手上全部的牌，傳給順時針的下一個人。' },
+  { id: 'resist', no: '105', name: '抵抗', color: 'blue', price: 4, weight: 2, target: 'respond', desc: '別人對你用紅色牌時打出，擋下這張牌。黃色牌、黑色牌和攻擊都不能擋。' },
+  { id: 'purify', no: '106', name: '淨化', color: 'blue', price: 5, weight: 1, target: 'purify', desc: '消除自己所有的負面效果（繳械、限制、沉默）。在自己的回合使用；被別人用沉默時，可以直接打出擋下。' },
+  { id: 'release', no: '107', name: '解除', color: 'blue', price: 5, weight: 1, target: 'release', desc: '在自己的回合使用：全場的通緝和嘲諷立刻取消。' },
+  { id: 'bounty', no: '305', name: '懸賞', color: 'yellow', price: 2, weight: 1, target: 'bounty', desc: '自己輸入金額；第一個打掉目標任一顆棋子的人拿走賞金；到你的下回合還沒人拿就退還。' },
+  { id: 'investigate', no: '308', name: '調查', color: 'yellow', price: 5, weight: 1, target: 'other', desc: '偷看目標的國王技能。' },
+  { id: 'disarm', no: '203', name: '繳械', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能攻擊。' },
+  { id: 'limit', no: '204', name: '限制', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合跳過抽牌階段（受擊補償照常）。' },
+  { id: 'silence', no: '205', name: '沉默', color: 'red', price: 5, weight: 1, target: 'other', desc: '目標的下一回合不能使用功能牌。' },
+  { id: 'taunt', no: '310', name: '嘲諷', color: 'yellow', price: 5, weight: 1, target: 'none', desc: '到你的下回合之前，其他人只能攻擊你（和通緝同時存在時，後打出的優先）。' },
+  { id: 'wanted', no: '307', name: '通緝', color: 'yellow', price: 5, weight: 1, target: 'other', desc: '到你的下回合之前，其他人只能攻擊目標玩家（和嘲諷同時存在時，後打出的優先）。' },
+  { id: 'sabotage', no: '206', name: '破壞', color: 'red', price: 5, weight: 1, target: 'handPlayer', desc: '目標從自己的手牌中選 2 張棄掉（不到 2 張就全棄）。' },
+  { id: 'virus', no: '207', name: '洗牌', color: 'red', price: 3, weight: 1, target: 'handPlayer', desc: '目標棄掉全部手牌，再從公共牌區抽回同樣張數。' },
+  { id: 'rob', no: '208', name: '搶劫', color: 'red', price: 6, weight: 1, target: 'other', noShop: true, desc: '拿走目標的全部金幣。商店不賣，只能抽到。' },
+  { id: 'tax', no: '304', name: '稅收', color: 'yellow', price: 0, weight: 1, target: 'none', noShop: true, desc: '其他玩家每人給你 1 金幣。商店不賣；賣價＝玩家數 -1。' },
+  { id: 'divide', no: '209', name: '離間', color: 'red', price: 5, weight: 1, target: 'allied', desc: '強制解除兩名其他玩家的盟約。' },
+  { id: 'shuffle', no: '306', name: '亂序', color: 'yellow', price: 2, weight: 1, target: 'shufflePlayer', desc: '把目標的所有棋子隨機重新排列，大家對他的情報全部失效。' },
+  { id: 'intel', no: '309', name: '情報', color: 'yellow', price: 5, weight: 1, target: 'handPlayer', desc: '觀看目標玩家的所有手牌。' },
+  { id: 'decoy', no: '406', name: '誘餌', color: 'green', price: 3, weight: 1, target: 'decoyGuard', desc: '偷偷指定自己的一顆小兵：下次有棋子確定要被打掉時，改由這顆頂替倒下。' },
+  { id: 'replace', no: '407', name: '替換', color: 'green', price: 2, weight: 2, target: 'none', desc: '丟掉任意張手牌，從公共牌區抽回同樣張數。' },
   // 黑色牌：特別強的牌。整副固定 total 張（不隨人數變多），不能擋、不能複製
-  { id: 'duel', no: '401', name: '決鬥', color: 'black', price: 10, weight: 0, total: 2, target: 'duelPlayer', desc: '指定一名對手，兩人各骰一顆骰子，點數小的人失去一半棋子（奇數無條件進位，自己選掉哪幾顆；剩 1 顆就出局）；平手重骰。算 1 次攻擊，不能擋。' },
-  { id: 'roulette', no: '402', name: '死亡輪盤', color: 'black', price: 10, weight: 0, total: 2, target: 'roulette', desc: '所有人各骰一顆骰子，點數比你小的人各失去一顆棋子（自己選），盟友也算。不能擋，不算攻擊次數，第一輪不能用。' },
+  { id: 'duel', no: '001', name: '決鬥', color: 'black', price: 10, weight: 0, total: 2, target: 'duelPlayer', desc: '指定一名對手，兩人各骰一顆骰子，點數小的人失去一半棋子（奇數無條件進位，自己選掉哪幾顆；剩 1 顆就出局）；平手重骰。算 1 次攻擊，不能擋。' },
+  { id: 'roulette', no: '002', name: '死亡輪盤', color: 'black', price: 10, weight: 0, total: 2, target: 'roulette', desc: '所有人各骰一顆骰子，點數比你小的人各失去一顆棋子（自己選），盟友也算。不能擋，不算攻擊次數，第一輪不能用。' },
+  { id: 'grenade', no: '003', name: '手雷', color: 'black', price: 5, weight: 0, total: 2, limit: 1, target: 'grenade', desc: '丟出後，下次輪到你時爆炸：隨機一名玩家（包含自己和盟友）隨機失去一顆棋子，國王也會。算 1 次攻擊，不能擋。第一輪不能用；商店每輪限買 1 張。' },
+  { id: 'bomber', no: '004', name: '自殺客', color: 'black', price: 8, weight: 0, total: 2, limit: 1, target: 'bomber', desc: '選自己的一顆小兵，和一名對手的一顆棋子同歸於盡，可以是國王。算 1 次攻擊，不能擋，坦克也擋不了。第一輪不能用；商店每輪限買 1 張。' },
 ];
 const copyable = c => c.color !== 'black' && !C.NO_COPY.includes(c.id); // 工人可以複製：黑色牌、金幣、稅收、搶劫除外
 const COLORS = { blue: '藍色', red: '紅色', yellow: '黃色', green: '綠色', black: '黑色' }; // 圖鑑、商店的排列順序
@@ -102,8 +104,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.16';
+const VERSION = 'v2.17';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.17', body: '新增兩張黑色牌：手雷（下次輪到你時隨機炸一個人，也可能炸到自己）和自殺客（用一顆小兵換對手一顆棋子）。卡牌編號重新排過。主選單多了「對局紀錄」，自動保留最近 10 場。' },
   { date: '2026-12-25', title: 'v2.16', body: '修正 AI 太容易把人當成在演戲：現在要比運氣明顯，才算是你的習慣。' },
   { date: '2026-12-25', title: 'v2.15', body: '「有點屌」和「超扯」會讀你的習慣：演過一次就不太信你，猜到你的招還會嗆聲，結算會寫「AI 對你的觀察」。連續玩（再來一局、同一個房間）會記得上一局的你，回主選單就忘。也學會先騙護盾再打國王、跟盟友集火、把盟友吸乾再翻臉。' },
   { date: '2026-12-25', title: 'v2.14', body: '「超扯」變強：打法是自己跟自己對打幾萬場練出來的，4 人和 8 人局、淘汰和生存各練一套。' },

@@ -35,6 +35,7 @@ const Screens = {
       h('div', { class: 'small-btns' },
         h('button', { class: 'btn', onclick: () => Screens.codex() }, '📖 圖鑑'),
         h('button', { class: 'btn', onclick: () => AIHelp.open(0) }, '🤖 AI 強度'), h('button', { class: 'btn', onclick: () => AIHelp.open(1) }, '🎭 AI 個性'),
+        h('button', { class: 'btn', onclick: () => Records.open() }, '📜 對局紀錄'),
         h('button', { class: 'btn', onclick: () => Screens.settings() }, '⚙ 設定'),
         h('button', { class: 'btn', onclick: () => Screens.news() }, '📣 公告'),
         h('button', { class: 'btn', title: '聲音開關', onclick: e => { Sfx.toggle(); e.target.textContent = App.cfg.mute ? '🔇' : '🔊'; } }, App.cfg.mute ? '🔇' : '🔊'))));
@@ -113,7 +114,7 @@ const Screens = {
   },
 
   result(r) {
-    Update.check(); Fx.stop();
+    Update.check(); Fx.stop(); Records.add(r, UI.me);
     UI.refresh();
     if (r.winners.includes(UI.me)) { Sfx.play('win'); Fx.confetti(); } else Sfx.play('lose');
     if (r.mode === 'surv') return Screens.survResult(r);

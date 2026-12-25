@@ -1,3 +1,22 @@
+// 對局紀錄：最近 10 場存在自己的瀏覽器，滿了就刪最舊的
+const Records = {
+  KEY: 'fblite-history', MAX: 10,
+  load() { try { const a = JSON.parse(localStorage.getItem(Records.KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
+  add(r, me) { // 重連時會再收到一次結果，內容一樣就不重複記
+    if (!r || !r.stats) return;
+    const a = Records.load(), x = { at: Date.now(), me, r: { ...r, ver: VERSION } };
+    if (a[0] && JSON.stringify(a[0].r) === JSON.stringify(x.r)) return;
+    try { localStorage.setItem(Records.KEY, JSON.stringify([x, ...a].slice(0, Records.MAX))); } catch (e) {}
+  },
+  open() {
+    const a = Records.load(), when = t => new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    const row = ({ at, me, r }) => {
+      const s = r.stats, win = r.winners.includes(me), names = r.winners.map(i => s.p[i].name).join('、');
+      return h('button', { class: 'btn hist-row', onclick: () => Stats.show(r) }, h('span', {}, when(at)), h('span', {}, `${s.mode === 'surv' ? '生存' : '淘汰'}・${s.p.length} 人・${s.round} 輪・${s.min} 分鐘`), h('b', { class: win ? 'win' : '' }, r.draw ? `🤝 平局：${names}` : win ? '🏆 你贏了' : `🏁 ${names} 獲勝`));
+    };
+    Dlg.open(h('div', { class: 'hist' }, h('p', { class: 'hint' }, `自動保留最近 ${Records.MAX} 場，只存在這個瀏覽器。點一場看統計、複製。`), a.length ? a.map(row) : h('p', {}, '還沒有紀錄，打完一局就會出現。')), { title: '📜 對局紀錄', xText: '關閉' });
+  },
+};
 // 本局統計：數據由規則記在 st.stat，結束時放進 result.stats，連線的每個人都看得到
 const Stats = {
   top(s, k, min = 1) { const m = Math.max(...s.p.map(x => x[k])); return m >= min ? { m, who: s.p.filter(x => x[k] === m).map(x => x.name).join('、') } : null; },
@@ -34,7 +53,7 @@ const Stats = {
   },
   text(r) {
     const s = r.stats, sc = id => r.scores.find(x => x.id === id), win = r.winners.map(i => s.p[i].name).join('、');
-    return [`【友情破壞器 ${VERSION} 本局統計】`, `${s.mode === 'surv' ? '生存' : '淘汰'}模式・${s.p.length} 人・${s.round} 輪・${s.min} 分鐘・AI ${s.level}・國王技能${s.skills ? '開' : '關'}${r.timeUp ? '・打滿輪數' : ''}`, `${r.draw ? '平局' : '獲勝'}：${win}`, '',
+    return [`【友情破壞器 ${r.ver || VERSION} 本局統計】`, `${s.mode === 'surv' ? '生存' : '淘汰'}模式・${s.p.length} 人・${s.round} 輪・${s.min} 分鐘・AI ${s.level}・國王技能${s.skills ? '開' : '關'}${r.timeUp ? '・打滿輪數' : ''}`, `${r.draw ? '平局' : '獲勝'}：${win}`, '',
       '〔稱號〕', ...Stats.awards(s).map(a => `${a.icon} ${a.name}：${a.who ? `${a.who}（${a.note}）` : a.note}`), '',
       '〔玩家〕', ...s.p.map((p, i) => `${i + 1}. ${p.name}（${p.human ? '真人' : 'AI' + (p.per ? '、' + p.per : '')}${p.skill ? '、' + p.skill : ''}）${r.mode === 'surv' ? `第 ${sc(i).place} 名` : `${sc(i).score} 分`}｜${Stats.COLS.map(c => c[0] + ' ' + p[c[1]]).join('、')}、捅刀 ${p.stab}、決鬥 ${p.dwin} 勝、擲骰輸 ${p.dlose}`), '',
       '〔出牌〕打出／拿到／買／賣', Stats.cards(s).map(x => `${x.c.name} ${x.u}/${x.g}/${x.b}/${x.x}`).join('、')].join('\n');

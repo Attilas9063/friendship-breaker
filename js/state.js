@@ -23,7 +23,7 @@ const S = {
         attacksLeft: 0, attackMax: C.ATTACKS, fx: {}, now: {}, grave: [], upgrades: 0, curtain: false, tank: null, out: false, ghost: {},
       };
     });
-    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, skillsOn: skills, taunts: [], bounties: [], seq: 0, mode, final: false,
+    const st = { players, deck, discard: [], turn: 0, turnCount: 0, round: 1, alliances: [], truces: [], marks: [], log: [], over: false, result: null, allyColor: 0, skillsOn: skills, taunts: [], bounties: [], grenades: [], seq: 0, mode, final: false,
       stat: { t0: Date.now(), level: (AI_LEVELS.find(l => l.id === aiLevel) || {}).name || aiLevel, card: {}, vs: players.map(() => Array(n).fill(0)), p: players.map(() => ({ kill: 0, lost: 0, atk: 0, blocked: 0, def: 0, blk: 0, stab: 0, brk: 0, ally: 0, kings: 0, dwin: 0, dlose: 0, spend: 0, used: 0 })) } }; // 本局統計（js/stats.js 顯示）
     players.forEach(p => S.draw(st, p, C.START_HAND));
     return st;
@@ -71,7 +71,7 @@ const S = {
       me: pid, turn: st.turn, round: st.round, over: st.over, result: st.result,
       deckCount: st.deck.length, discardCount: st.discard.length,
       alliances: st.alliances.map(x => ({ ...x })), truces: st.truces.map(x => ({ ...x })),
-      skillsOn: st.skillsOn, mode: st.mode, final: st.final, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })),
+      skillsOn: st.skillsOn, mode: st.mode, final: st.final, taunts: st.taunts.map(x => ({ ...x })), bounties: st.bounties.map(x => ({ ...x })), grenades: st.grenades.map(x => ({ ...x })),
       players: st.players.map(p => {
         const own = p.id === pid || st.over;
         return {

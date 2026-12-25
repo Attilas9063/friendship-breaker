@@ -185,7 +185,7 @@ const Online = {
         pieces: p.pieces.map((x, i) => (x === 'empty' ? null : { king: x === 'king', fresh: (p.fresh || []).includes(i) })), hand: Array.from({ length: p.handCount }, () => ({})),
       })),
       turn: v.turn, round: v.round, over: v.over, result: v.result, alliances: v.alliances, truces: v.truces, marks: v.marks, log: Online.log, deck: [], discard: [],
-      skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties, mode: v.mode, final: v.final,
+      skillsOn: v.skillsOn, taunts: v.taunts, bounties: v.bounties, grenades: v.grenades, mode: v.mode, final: v.final,
     };
     g._endTurn = s.active ? true : null;
     g.deadline = s.active && s.left != null ? Date.now() + s.left : null;

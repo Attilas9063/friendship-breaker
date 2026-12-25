@@ -51,7 +51,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   { const dice = (g, seq, picks = {}) => { g.roll = async ids => Object.fromEntries(ids.map(i => [i, seq.shift()])); g.ask = async (t, q) => (q.kind === 'lose' ? picks[t] : null); };
     const n4 = new G({ names: ['A','B','C','D'], humans: [], io: {} }).st, n8 = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }).st;
     const all = st => st.deck.concat(...st.players.map(p => p.hand)), cnt = (st, id) => all(st).filter(c => c.id === id).length;
-    ok('4 人 220 張、8 人 436 張，黑色牌各固定 2 張', all(n4).length === 220 && all(n8).length === 436 && [n4, n8].every(s => cnt(s, 'duel') === 2 && cnt(s, 'roulette') === 2));
+    ok('4 人 224 張、8 人 440 張，黑色牌各固定 2 張', all(n4).length === 224 && all(n8).length === 440 && [n4, n8].every(s => ['duel', 'roulette', 'grenade', 'bomber'].every(x => cnt(s, x) === 2)));
     [g, p] = mk(); ok('黑色牌：商店 10 金幣、賣 9、狡詐不能用', ['duel', 'roulette'].every(x => g.price(0, x) === 10 && g.sellPrice({ id: x }) === 9 && !g.trickCards().includes(x)));
     p[0].pieces[1].job = 'worker'; ok('黑色牌不能複製', ['duel', 'roulette'].every(x => !g.legal(0, { type: 'copy', uid: give(p[0], x).uid })));
     [g, p] = mk(); give(p[1], 'resist'); p[1].pieces[2].job = 'mage'; dice(g, [3, 3, 5, 2], { 1: [1, 3, 4] }); c = give(p[0], 'duel'); await g.act(0, { type: 'play', uid: c.uid, target: 1 });
@@ -63,6 +63,21 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
     [g, p] = mk(); c = give(p[0], 'roulette'); g.st.round = 1; ok('死亡輪盤：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; g.st.alliances.push({ a: 0, b: 1 }); dice(g, [4, 1, 4, 3], { 1: [2], 3: [4] });
     await g.act(0, { type: 'play', uid: c.uid }); ok('死亡輪盤：比提出者小的才掉，盟友也算，同點沒事，不算攻擊次數，不補抽', !p[1].pieces[2] && !p[3].pieces[4] && S.alive(p[2]) === 5 && S.alive(p[0]) === 5 && p[0].kills === 2 && p[0].attacksLeft === 2 && !p[1].hand.length && !p[3].hand.length);
     [g, p] = mk(); p[1].pieces = [{ king: true }]; p[2].pieces = [{ king: true }]; dice(g, [6, 1, 1, 1]); try { await g.roulette(0); } catch (e) {} ok('死亡輪盤：同時淘汰，擊殺全部算完才結束', g.st.over && p[0].kills === 3); }
+  // 手雷、自殺客
+  { const rnd = ctx.Math.random, pickAt = (g, pid, slot) => { const o = S.pick; let n = 0; S.pick = a => (n++ ? slot : g.st.players[pid]); return () => { S.pick = o; }; };
+    [g, p] = mk(); c = give(p[0], 'grenade'); g.st.round = 1; ok('手雷：第一輪不能用', !g.cardTargets(0, c.uid).length); g.st.round = 2; p[0].attacksLeft = 0; ok('手雷：沒有攻擊次數不能用', !g.cardTargets(0, c.uid).length);
+    p[0].attacksLeft = 2; await g.act(0, { type: 'play', uid: c.uid }); ok('手雷：算 1 次攻擊，當下不爆', p[0].attacksLeft === 1 && g.st.grenades.length === 1 && p.every(x => S.alive(x) === 5));
+    { const un = pickAt(g, 1, 0); await g.explode(1); ok('手雷：輪到別人時不爆', g.st.grenades.length === 1); await g.explode(0); un(); } ok('手雷：炸到國王也算，算丟的人擊殺，不補抽', !p[1].pieces[0] && p[0].kills === 1 && !p[1].hand.length && !g.st.grenades.length);
+    [g, p] = mk(); g.st.grenades.push({ by: 0 }); { const un = pickAt(g, 0, 2); await g.explode(0); un(); } ok('手雷：炸到自己不算擊殺', !p[0].pieces[2] && p[0].kills === 0);
+    { let at; [g, p] = mk(); p[0].coins = 0; g.st.grenades.push({ by: 0 }); const d = g.destroy.bind(g); g.destroy = (...a) => { at = p[0].coins + p[0].hand.length; return d(...a); }; g.aiTurn = async () => true; await g.playTurn(); ok('手雷：先爆才領錢抽牌', at === 0 && p[0].coins > 0 && p[0].hand.length === 2); }
+    { const q = new G({ names: ['A','B','C','D'], humans: [], mode: 'surv', skills: false, io: {} }), z = q.st.players; q.st.round = 2; q.st.turn = 3; z[0].out = true; z[0].pieces = []; q.st.grenades.push({ by: 0 }); let n = 0; q.playTurn = async () => { if (n++) q.st.over = true; }; await q.run(); ok('手雷：丟的人出局了照樣爆', !q.st.grenades.length && z.slice(1).reduce((a, x) => a + S.alive(x), 0) === 14 && z[0].kills === 1); }
+    [g, p] = mk(); ok('手雷 5、自殺客 8 金幣', g.price(0, 'grenade') === 5 && g.price(0, 'bomber') === 8); await g.act(0, { type: 'buy', id: 'grenade' }); ok('每輪每種限買 1 張', !g.legal(0, { type: 'buy', id: 'grenade' }) && g.legal(0, { type: 'buy', id: 'bomber' })); g.aiTurn = async () => true; await g.playTurn(); ok('限購下一輪恢復', !g.soldOut(p[0], 'grenade'));
+    [g, p] = mk(); c = give(p[0], 'bomber'); p[1].tank = { shields: 3 }; p[1].pieces[2].job = 'shieldman'; give(p[1], 'shield'); g.st.alliances.push({ a: 0, b: 2 }); g.st.truces.push({ a: 0, b: 3 });
+    ok('自殺客：不能選盟友、停戰的人，不能犧牲國王', g.cardTargets(0, c.uid).every(t => t.target === 1) && !g.legal(0, { type: 'play', uid: c.uid, target: 1, slot: 3, own: 0 }));
+    await g.act(0, { type: 'play', uid: c.uid, target: 1, slot: 3, own: 4 }); ok('自殺客：雙方各掉一顆，坦克、護盾、盾兵都擋不了，算 1 擊殺、1 次攻擊，不補抽', !p[1].pieces[3] && !p[0].pieces[4] && S.alive(p[1]) === 4 && p[0].kills === 1 && p[1].kills === 0 && p[0].attacksLeft === 1 && p[1].hand.length === 1);
+    ok('自殺客犧牲的小兵，祭司可以復活', p[0].grave.length === 1);
+    { const q = new G({ names: ['A','B','C','D'], humans: [], mode: 'surv', skills: false, io: {} }), z = q.st.players; q.st.round = 2; z[0].pieces = [{ king: false }]; z[1].pieces = [{ king: true }]; await q.bomber(0, 1, 0, 0); ok('自殺客：最後一顆也能用，同時出局名次相同', z[0].out && z[1].out && z[0].place === z[1].place); }
+    ok('手雷倒數大家都看得到', (() => { [g, p] = mk(); g.st.grenades.push({ by: 1 }); return g.view(2).grenades[0].by === 1; })()); }
   { const gs = new G({ names: ['A','B','C','D'], humans: [], mode: 'surv', skills: false, io: {} }), q = gs.st.players; ok('停戰 5 金幣', gs.price(0, 'truce') === 5); gs.st.round = 3; gs.st.truces.push({ a: 0, b: 1 }); for (const i of [2, 3]) q[i].pieces = []; try { gs.checkEnd(); } catch (e) {}
     const t = S.newCard('truce'); q[0].hand = [t]; gs.st.turn = 0; ok('決戰：停戰解除、不能再用、商店不賣，也不能結盟', gs.st.final && !gs.st.truces.length && !gs.cardTargets(0, t.uid).length && gs.price(0, 'truce') === null && gs.price(0, 'divide') === null && !gs.legal(0, { type: 'ally', target: 1 }) && gs.whyNot(0, { type: 'play', uid: t.uid }).includes('決戰')); }
   // 新 AI：不作弊、會算划不划算

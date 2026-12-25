@@ -113,6 +113,7 @@ const Table = {
     });
     root.append(h('button', { class: 'shop-btn', onclick: () => Dlg.shop() }, '⚖', h('small', {}, '商店')));
     root.append(h('div', { class: 'round-tag' }, `🕐 第 ${Math.min(v.round, (v.players.length * C.ROUNDS_PER_PLAYER))}／${(v.players.length * C.ROUNDS_PER_PLAYER)} 輪${v.round === 1 ? '（禁止攻擊）' : v.round >= (v.players.length * C.ROUNDS_PER_PLAYER) ? '（最終輪）' : ''}`));
+    if (v.grenades && v.grenades.length) root.append(h('div', { class: 'bomb-tag', title: '輪到丟的人時爆炸，隨機炸一個人' }, `💣 ${v.grenades.map(x => v.players[x.by].name).join('、')}`));
     root.append(Table.me(v));
     if (UI.focus != null && UI.focus !== UI.me && v.players[UI.focus]) root.append(Table.opp(v, v.players[UI.focus]));
     if (g.paused) root.append(h('div', { class: 'pause-ov' }, h('div', {}, Online.on ? '⏸ 暫停中（房主暫停）' : '⏸ 暫停中'),
@@ -152,6 +153,8 @@ const Table = {
     v.taunts.filter(t => (t.target ?? t.by) === pid).forEach(t => r.push((t.target ?? t.by) === t.by ? tag('😜嘲諷', '到他的下回合前，其他人只能攻擊他') : tag('📜通緝', `${v.players[t.by].name} 通緝他：其他人只能攻擊他`)));
     if (p.curtain) r.push(tag('🕶️黑幕', '到他的下回合前，窺探和揭露都只看到全黑'));
     if (p.tank) r.push(tag(`🏰坦克 ${p.tank.slot + 1}號·盾×${p.tank.shields}`, '攻擊他都會改打國王'));
+    const gn = (v.grenades || []).filter(x => x.by === pid).length;
+    if (gn) r.push(tag(`💣手雷${gn > 1 ? '×' + gn : ''}`, '下次輪到他時爆炸，隨機炸一個人'));
     const b = v.bounties.filter(x => x.target === pid).reduce((a, x) => a + x.amount, 0);
     if (b) r.push(tag(`🎯懸賞 ${b}`, '第一個打掉他棋子的人拿走'));
     return r;

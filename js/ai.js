@@ -4,7 +4,7 @@ const AI = {
   lv(g, pid) { return ['fool', 'dumb', 'normal', 'smart', 'crazy'].indexOf(g.ai[pid].level); },
   rnd(p) { return Math.random() < p; },
   val: { shield: 9, double: 6, coin: 7, counter: 6, frame: 6, peek: 5, curtain: 3, disguise: 5, scatter: 4, swap: 4, steal: 4, reveal: 3, truce: 2, wind: 1,
-    resist: 6, convert: 5, rob: 5, duel: 9, roulette: 9, wanted: 4, disarm: 4, sabotage: 4, bounty: 3, tax: 3, silence: 3, virus: 3, decoy: 3, intel: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, replace: 2, investigate: 1 },
+    resist: 6, convert: 5, rob: 5, duel: 9, roulette: 9, grenade: 6, bomber: 7, wanted: 4, disarm: 4, sabotage: 4, bounty: 3, tax: 3, silence: 3, virus: 3, decoy: 3, intel: 3, taunt: 2, limit: 2, divide: 2, shuffle: 2, replace: 2, investigate: 1 },
   JOB_PICK: ['warrior', 'shieldman', 'mage', 'priest', 'thief', 'clerk', 'worker'],
 
   // ---------- 記憶 ----------
@@ -219,6 +219,11 @@ const AI = {
     if (others.every(p => p.out || AI.safeKill(g, pid, v, p.id)) && (x = card('roulette'))) return x;
     const dt = AI.duelTarget(g, pid, v, L);
     if (dt !== null && (x = card('duel', { target: dt }))) return x;
+    if (me.alive >= 2 && (x = card('grenade'))) return x;
+    if (me.alive >= 3 && tgt !== null && AI.safeKill(g, pid, v, tgt)) {
+      const gs = me.pieces.map((s, i) => (s === 'guard' && !me.jobs[i] ? i : -1)).filter(i => i >= 0), k = AI.kingOf(g, pid, tgt), sl = v.players[tgt].pieces.map((s, i) => (s !== 'empty' ? i : -1)).filter(i => i >= 0);
+      if (gs.length && sl.length && (x = card('bomber', { target: tgt, slot: k !== null && sl.includes(k) ? k : S.pick(sl), own: S.pick(gs) }))) return x;
+    }
     if (L >= 2 && tgt !== null && me.coins >= (L >= 4 ? 5 : 8) && me.attacksLeft > 0 && !v.bounties.some(b => b.target === tgt) && (x = card('bounty', { target: tgt, amount: Math.min(3, me.coins - (L >= 4 ? 2 : 5)) }))) return x;
     const pair = v.alliances.find(a => a.a !== pid && a.b !== pid);
     if (pair && (L === 1 || pair.a === ld || pair.b === ld) && (x = card('divide', { target: pair.a }))) return x;
