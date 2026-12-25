@@ -118,14 +118,23 @@ const Lobby = {
     Lobby.role = null; Lobby.room = null; Lobby.conn = null; Lobby.info = null;
     history.replaceState(null, '', location.pathname + (Net.local ? '?local=1' : ''));
   },
-  rows(seg) { // 人數～思考時間：房間和單機共用
+  // 每個選項的說明：選到哪個就在右邊顯示哪個
+  TIPS: {
+    size: { 4: '最快結束，每一步都很關鍵', 5: '多一個人可以背叛', 6: '開始熱鬧了', 7: '很亂，盟友很重要', 8: '最熱鬧，也打最久' },
+    mode: { elim: '有人出局就馬上結束，「擊殺數＋存活棋子數」最高的人贏', surv: '活到最後的人贏，出局的人變成幽靈繼續搗亂' },
+    speed: { 1: '最慢，每個動作都看得清楚', 2: '偏慢', 3: '適中', 4: '偏快', 5: '最快，適合老手' },
+    skills: { true: '每位國王都有一種專屬技能，不會重複', false: '國王沒有技能，規則比較單純' },
+    turnTime: { 30: '每回合 30 秒，時間到自動結束，節奏最快', 60: '每回合 60 秒，時間到自動結束', 90: '每回合 90 秒，時間到自動結束，可以慢慢想', 0: '想多久都可以，適合新手或邊玩邊聊' },
+  },
+  rows(seg, cur) { // 人數～思考時間：房間和單機共用；cur：目前選的值
+    const tip = k => h('span', { class: 'hint tip' }, k === 'level' ? (i => `像${i.who}。${i.short}`)(AI_INFO.find(i => i.id === cur.level)) : Lobby.TIPS[k][String(cur[k])] || ''), row = (name, k, opts, more) => h('div', { class: 'set-row' }, h('label', {}, name), seg(k, opts), more, tip(k));
     return [
-        h('div', { class: 'set-row' }, h('label', {}, '人數'), seg('size', [4, 5, 6, 7, 8].map(n => [n, n + ' 人'])), h('span', { class: 'hint' }, '空位由 AI 補')),
-        h('div', { class: 'set-row' }, h('label', {}, '模式'), seg('mode', [['elim', '淘汰模式'], ['surv', '生存模式']]), h('span', { class: 'hint' }, '生存：最後活下來的人獲勝')),
-        h('div', { class: 'set-row' }, h('label', {}, 'AI 難度'), seg('level', AI_LEVELS.map(l => [l.id, l.name])), h('button', { class: 'btn q', title: 'AI 強度和個性說明', onclick: () => AIHelp.open(0) }, '❓')),
-        h('div', { class: 'set-row' }, h('label', {}, '顯示速度'), seg('speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])), h('span', { class: 'hint' }, '1 最慢、5 最快')),
-        C.SKILLS && h('div', { class: 'set-row' }, h('label', {}, '國王技能'), seg('skills', [[true, '開啟'], [false, '關閉']])),
-        h('div', { class: 'set-row' }, h('label', {}, '思考時間'), seg('turnTime', TURN_TIMES))];
+      row('人數', 'size', [4, 5, 6, 7, 8].map(n => [n, n + ' 人'])),
+      row('模式', 'mode', [['elim', '淘汰模式'], ['surv', '生存模式']]),
+      row('AI 難度', 'level', AI_LEVELS.map(l => [l.id, l.name]), h('button', { class: 'btn q', title: 'AI 強度和個性說明', onclick: () => AIHelp.open(0) }, '❓')),
+      row('顯示速度', 'speed', [1, 2, 3, 4, 5].map(n => [n, String(n)])),
+      C.SKILLS && row('國王技能', 'skills', [[true, '開啟'], [false, '關閉']]),
+      row('思考時間', 'turnTime', TURN_TIMES)];
   },
   render() {
     const host = Lobby.role === 'host', R = host ? Lobby.pub(Lobby.room.members[0]) : Lobby.info;
@@ -145,7 +154,7 @@ const Lobby = {
       h('div', { class: 'invite' }, h('input', { class: 'txt-in', readonly: true, value: link, onclick: e => e.target.select() }), h('button', { class: 'btn', onclick: copy }, '複製邀請連結')),
       h('div', { class: 'seats' }, seats),
       h('div', { class: 'room-set' },
-        Lobby.rows(seg)),
+        Lobby.rows(seg, S)),
       h('div', { class: 'row' },
         host ? h('button', { class: 'btn primary', onclick: () => Online.start() }, '開始遊戲') : h('span', { class: 'hint' }, '等待房主開始…'),
         h('button', { class: 'btn', onclick: () => { Lobby.leave(); Screens.menu(); } }, '離開房間')),

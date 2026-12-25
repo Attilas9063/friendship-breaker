@@ -44,7 +44,7 @@ const Screens = {
     const seg = (k, opts) => h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { class: `btn ${cfg[k] === v ? 'on' : ''}`, onclick: () => set(k, v) }, t)));
     $('#screen').innerHTML = '';
     $('#screen').append(h('div', { class: 'menu room' }, h('h2', {}, '單機遊玩'),
-      h('div', { class: 'room-set' }, Lobby.rows(seg)),
+      h('div', { class: 'room-set' }, Lobby.rows(seg, cfg)),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => App.start(cfg.level) }, '開始遊戲'), h('button', { class: 'btn', onclick: () => Screens.menu() }, '返回')),
       h('div', { class: 'hint' }, `你對 ${cfg.size - 1} 個 AI。`)));
   },

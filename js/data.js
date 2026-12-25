@@ -26,7 +26,7 @@ const CARDS = [
   { id: 'reveal', no: '501', name: '揭露', color: 'yellow', price: 3, weight: 2, target: 'anySlot', desc: '公開一個位置，所有人都看到。' },
   { id: 'swap', no: '303', name: '換位', color: 'green', price: 3, weight: 3, target: 'ownGuard', desc: '自己的國王與一顆小兵互換位置。' },
   { id: 'steal', no: '202', name: '奪取', color: 'red', price: 3, weight: 2, target: 'handPlayer', desc: '隨機拿走目標的一張手牌。' },
-  { id: 'truce', no: '502', name: '停戰', color: 'yellow', price: 3, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。' },
+  { id: 'truce', no: '502', name: '停戰', color: 'yellow', price: 5, weight: 2, target: 'player', desc: '指定一人，到你的下回合之前，你們不能互相攻擊。只剩兩人決戰時不能用。' },
   { id: 'scatter', no: '204', name: '散射', color: 'red', price: 5, weight: 1, target: 'slotNo', desc: '攻擊所有對手的同一個號位，每人各自防禦。算 1 次攻擊。' },
   { id: 'wind', no: '503', name: '大風吹', color: 'yellow', price: 6, weight: 1, target: 'none', desc: '所有玩家把手上全部的牌，傳給順時針的下一個人。' },
   { id: 'resist', no: '108', name: '抵抗', color: 'blue', price: 4, weight: 2, target: 'respond', desc: '別人對你用紅色牌時打出，擋下這張牌。黃色牌、黑色牌和攻擊都不能擋。' },
@@ -102,8 +102,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.12';
+const VERSION = 'v2.13';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.13', body: '停戰漲到 5 金幣；生存模式只剩兩人決戰時不能停戰和結盟。單機和房間的每個選項，選到哪個就在右邊顯示說明。' },
   { date: '2026-12-25', title: 'v2.12', body: 'AI 大改版：「一般」以上變聰明很多，會騙牌、會算划不划算、會挑時機背叛，還有 10 種個性（瘋狗、奸商、牆頭草、記仇仔、老狐狸、烏龜、樂子人、戲精、賭徒、尾刀狗），結算才揭曉。主選單可以查 AI 強度和 AI 個性。' },
   { date: '2026-12-25', title: 'v2.11', body: '對局中可以傳表情、對話和貼圖：按自己名字上方的 💬。每 3 秒一次，不想看可以在設定隱藏。' },
   { date: '2026-12-25', title: 'v2.10', body: '結算多了「本局統計」：稱號、每個人的數據、出牌次數，可以一鍵複製。絕交、結盟、決鬥、大風吹、死亡輪盤、國王倒下、出局有動畫。加入音效和背景音樂，可以在設定調整或按 🔊 關掉。' },

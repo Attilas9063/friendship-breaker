@@ -205,6 +205,7 @@ class Game {
   price(pid, id) {
     const c = CARD[id], st = this.st;
     if (!c || c.noShop) return null;
+    if (st.final && ['truce', 'divide'].includes(id)) return null; // 決戰（只剩兩人）沒有停戰和盟約，商店也不賣
     if (id === 'investigate' && !st.skillsOn) return null;
     return S.skillOn(this.P(pid), 'merchant') ? Math.max(1, c.price - 1) : c.price; // 商人：買價 -1（最低 1）
   }
@@ -232,7 +233,7 @@ class Game {
       case 'anySlot': return others.flatMap(o => S.pieceSlots(o).map(s => ({ target: o.id, slot: s })));
       case 'attackSlot': return others.filter(o => this.attackable(pid, o.id)).flatMap(o => S.pieceSlots(o).filter(s => !o.pieces[s].fresh).map(s => ({ target: o.id, slot: s })));
       case 'handPlayer': return others.filter(o => o.hand.length > 0).map(o => ({ target: o.id }));
-      case 'player': return others.filter(o => !S.truced(st, pid, o.id)).map(o => ({ target: o.id }));
+      case 'player': return st.final ? [] : others.filter(o => !S.truced(st, pid, o.id)).map(o => ({ target: o.id }));
       case 'ownGuard': return S.hasKing(p) ? S.guardSlots(p).map(s => ({ slot: s })) : [];
       case 'standGuard': return S.hasKing(p) ? S.guardSlots(p).filter(s => !p.pieces[s].stand).map(s => ({ slot: s })) : [];
       case 'duelPlayer': return p.attacksLeft > 0 ? others.filter(o => this.attackable(pid, o.id)).map(o => ({ target: o.id })) : [];
@@ -297,7 +298,7 @@ class Game {
         if (!this.P(a.target).pieces[a.slot]) return '這個位置沒有棋子';
         break;
       }
-      case 'play': if (p.now && p.now.silence) return '你被沉默，這回合不能使用手牌'; { const c = p.hand.find(x => x.uid === a.uid); if (c && CARD[c.id].color === 'black') return st.round === 1 ? '第一輪不能使用' : p.now && p.now.disarm ? '你被繳械，不能決鬥' : p.attacksLeft <= 0 ? '本回合攻擊次數已用完' : '沒有可以決鬥的對手（盟友、停戰的人不能選）'; if (c && c.id === 'purify') return '你現在沒有被繳械或限制'; if (c && c.id === 'release') return '現在沒有通緝或嘲諷'; } return '目前沒有合法目標';
+      case 'play': if (p.now && p.now.silence) return '你被沉默，這回合不能使用手牌'; { const c = p.hand.find(x => x.uid === a.uid); if (c && CARD[c.id].color === 'black') return st.round === 1 ? '第一輪不能使用' : p.now && p.now.disarm ? '你被繳械，不能決鬥' : p.attacksLeft <= 0 ? '本回合攻擊次數已用完' : '沒有可以決鬥的對手（盟友、停戰的人不能選）'; if (c && c.id === 'truce' && st.final) return '只剩兩人決戰，不能停戰'; if (c && c.id === 'purify') return '你現在沒有被繳械或限制'; if (c && c.id === 'release') return '現在沒有通緝或嘲諷'; } return '目前沒有合法目標';
       case 'skill': {
         const sk = SKILL[p.skill];
         if (!S.hasKing(p)) return '你的國王不在，不能用國王技能';
