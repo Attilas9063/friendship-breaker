@@ -16,7 +16,11 @@ const PERS = [
 const PER = Object.fromEntries(PERS.map(p => [p.id, p]));
 
 // 超扯的打法：自己跟自己打幾萬場練出來的倍率（tools/train.js），淘汰和生存分開練。j：各職業的倍率
-const TUNED = { elim: {}, surv: {} };
+const TUNED = {
+  elim: { j: { clerk: 0.65, thief: 0.72, warrior: 1.47, shieldman: 0.52, priest: 1.27, worker: 1.18, mage: 0.74 }, cv: 0.52, brk: 0.85, atk: 1.34, shield: 1.42, ally: 1.54, truce: 1.38, black: 1.1, bait: 0.82, body: 1.41, weak: 0.23, tail: 0.13, grudge: 0.31 },
+  elim8: { j: { clerk: 0.61, thief: 1.0, warrior: 0.99, shieldman: 1.0, priest: 1.0, worker: 0.71, mage: 0.75 }, cv: 4.11, brk: 1.61, atk: 1.7, shield: 0.63, ally: 1.37, truce: 1.0, black: 3.62, bait: 0.73, body: 1.0, weak: 0.25, tail: 0.15, grudge: 0.36 }, // 6 人以上的淘汰模式
+  surv: { j: { clerk: 1.29, thief: 0.4, warrior: 1.13, shieldman: 0.42, priest: 1.32, worker: 3.02, mage: 1.34 }, cv: 0.69, brk: 0.85, atk: 0.95, shield: 1.42, ally: 0.95, truce: 1.38, black: 0.83, bait: 0.64, body: 0.7, weak: 0.23, tail: 0.13, grudge: 0.31 },
+};
 const Brain = {
   NOISE: [0, 0, .42, .1, .05], COIN: .15,
   on(g, pid) { return AI.lv(g, pid) >= 2 && !g.ai[pid].old; },
@@ -33,7 +37,7 @@ const Brain = {
     }
     const b = { cv: 1, brk: 1, j: {}, atk: 1, prey: 0, shield: 1, ally: 1, truce: 1, econ: 1, black: 1, sway: 0, grudge: .35, bait: 1, low: 0, body: 1, tank: 1, chaos: 0, hide: 0, risk: 0, weak: .25, tail: .15 };
     if (AI.lv(g, pid) === 4) { // 超扯：照練出來的打法，個性只稍微影響想打誰
-      const t = m.tuned || TUNED[g.st.mode] || {}, q = PER[m.per].w; Object.assign(b, t, { j: t.j || {} });
+      const t = m.tuned || TUNED[g.st.mode === 'elim' && g.st.players.length >= 6 ? 'elim8' : g.st.mode] || {}, q = PER[m.per].w; Object.assign(b, t, { j: t.j || {} });
       ['prey', 'grudge', 'weak', 'tail', 'low', 'hide'].forEach(k => { if (q[k]) b[k] += q[k] * .2; }); return b;
     }
     if (m.per === 'fun') b.chaos = .6;
@@ -273,7 +277,7 @@ const AI_INFO = [
   { id: 'dumb', short: '會用牌，但沒策略', who: '剛學會規則', can: '會買護盾、升級職業、用大部分的牌，會答應結盟。', no: '沒有策略，偷看過的情報馬上就忘。' },
   { id: 'normal', short: '有個性，偶爾失誤', who: '普通真人', can: '有個性；會看划不划算、賺錢、找盟友、挑時機背叛。', no: '不會騙牌、不會記誰用過什麼，偶爾失誤。' },
   { id: 'smart', short: '會騙牌、補刀、算背叛時機', who: '真人高手', can: '有個性，加上全部戰術：騙牌、便宜的攻擊就吞下去、記得誰剛用掉抵抗和護盾、補刀、公開領先者的國王、快死時停戰自保。', no: '很少失誤。' },
-  { id: 'crazy', short: '幾乎不失誤，只做最划算的事', who: '算牌機器', can: '有點屌的全部，再加上推理國王位置，幾乎不失誤，只做最划算的事。', no: '看不到的牌它也只能猜，還是會輸給運氣。' },
+  { id: 'crazy', short: '打法是自我對打幾萬場練出來的', who: '算牌機器', can: '有點屌的全部，再加上推理國王位置，而且打法是自己跟自己對打好幾萬場練出來的，每種人數和模式各有一套。', no: '看不到的牌它也只能猜，還是會輸給運氣。' },
 ];
 const AIHelp = {
   open(i = 0) {
