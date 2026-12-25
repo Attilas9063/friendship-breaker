@@ -40,7 +40,7 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   [g, p] = mk(); give(p[0], 'coin'); give(p[0], 'peek'); give(p[2], 'steal'); await g.wind(); ok('大風吹：全部手牌傳給順時針下一個人', p.map(x => x.hand.length).join() === '0,2,0,1');
   // 國王技能
   g = new G({ names: 'ABCDEFGH'.split(''), humans: [], io: {} }); ids = S.deckCards(true).map(c => c.id); p = g.st.players;
-  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 35 種牌、沒有招募卡、每人權重 54', ids.length === 35 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 54); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
+  ok('10 種技能，8 人不重複', new Set(p.map(x => x.skill)).size === 8); ok('共 37 種牌、沒有招募卡、每人權重 54', ids.length === 37 && !ids.includes('recruit') && vm.runInContext('CARDS', ctx).reduce((a, c) => a + c.weight, 0) === 54); ok('狡詐不能用搶劫', !g.trickCards().includes('rob') && g.trickCards().includes('steal'));
   g.st.turn = 0; p[0].coins = 10; const free = g.freeSkills(); let seen; g.ask = async (t, q) => (seen = q.options)[0]; await g.act(0, { type: 'swapSkill' }); ok('換技能 10 元，8 人局給 2 種', free.length === 2 && seen.length === 2 && p[0].skill === seen[0] && p[0].coins === 0);
   [g, p] = mk(); g = new G({ names: ['A', 'B', 'C', 'D'], humans: [], io: {} }); p = g.st.players; g.st.turn = 0; p[0].coins = 10; g.ask = async (t, q) => (seen = q.options)[1]; await g.act(0, { type: 'swapSkill' }); ok('4 人局 3 選 1', seen.length === 3 && p[0].skill === seen[1]);
   p[0].coins = 10; p[0].pieces[S.kingSlot(p[0])] = null; ok('國王不在不能換', !g.legal(0, { type: 'swapSkill' }));
