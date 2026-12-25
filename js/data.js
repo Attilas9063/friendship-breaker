@@ -1,6 +1,6 @@
 // 卡牌與技能資料、價格、權重、常數（依規劃書 v2.6）
 const C = {
-  START_HAND: 3, DRAW: 2, START_COINS: 2, INCOME: 2, KING_INCOME: 2, MERCHANT_BONUS: 1,
+  START_HAND: 3, DRAW: 2, START_COINS: 2, INCOME: 1, KILL_COIN: 1, KING_COIN: 2, KING_INCOME: 2, MERCHANT_BONUS: 1,
   ATTACKS: 2, START_PIECES: 5, MAX_PIECES: 10, REVIVE_COST: 10, ALLY_COST: 0, BREAK_COST: 0,
   SELL: true, UPGRADE: true, COMP_BLOCKED: false, // 可賣牌、有職業升級、沒掉棋子不補抽
   SKILLS: true, KING_SCORE: 0, FRESH: false, RAISE_MAX: 10, // FRESH：新棋子保護一輪；RAISE_MAX：祭司復活的棋子上限
@@ -104,8 +104,9 @@ const AI_LEVELS = [
 ];
 const TURN_TIMES = [[30, '30 秒'], [60, '60 秒'], [90, '90 秒'], [0, '不限時']];
 const ALLY_COLORS = ['#e0a030', '#30b0a0', '#c060d0', '#6090e0', '#e06070', '#80b040'];
-const VERSION = 'v2.17';
+const VERSION = 'v2.18';
 const NEWS = [
+  { date: '2026-12-25', title: 'v2.18', body: '鼓勵進攻：每輪固定收入從 2 金幣改成 1 金幣（國王活著照樣再 +2），打掉別人的小兵得 1 金幣、國王得 2 金幣。' },
   { date: '2026-12-25', title: 'v2.17', body: '新增兩張黑色牌：手雷（下次輪到你時隨機炸一個人，也可能炸到自己）和自殺客（用一顆小兵換對手一顆棋子）。卡牌編號重新排過。主選單多了「對局紀錄」，自動保留最近 10 場。' },
   { date: '2026-12-25', title: 'v2.16', body: '修正 AI 太容易把人當成在演戲：現在要比運氣明顯，才算是你的習慣。' },
   { date: '2026-12-25', title: 'v2.15', body: '「有點屌」和「超扯」會讀你的習慣：演過一次就不太信你，猜到你的招還會嗆聲，結算會寫「AI 對你的觀察」。連續玩（再來一局、同一個房間）會記得上一局的你，回主選單就忘。也學會先騙護盾再打國王、跟盟友集火、把盟友吸乾再翻臉。' },

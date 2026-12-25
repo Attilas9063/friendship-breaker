@@ -899,6 +899,7 @@ class Game {
     const self = credit === tid; // 手雷炸到自己、自殺客犧牲的小兵：不算擊殺，也不領懸賞
     if (!self) { this.P(credit).kills++; this.rec(credit, 'kill'); }
     this.rec(tid, 'lost'); this.tellAI(null, { type: 'kill', by: self ? null : credit, target: tid, slot });
+    if (!self && !this.P(credit).out) { const n = piece.king ? C.KING_COIN : C.KILL_COIN; this.P(credit).coins += n; this.emit(`你打掉${piece.king ? '國王' : '小兵'}，獲得 ${n} 金幣`, '💰', [credit], 'minor'); } // 金額只有自己看得到，不洩漏國王死活
     if (piece.king) { if (credit !== tid) this.rec(credit, 'kings'); this.show('kingdown', { b: t.name, victim: tid, to: [...new Set([aid, tid])] }); } // 國王死活只有當事人知道
     const bs = this.st.bounties.filter(b => b.target === tid);
     if (bs.length && !self && !this.P(credit).out) {

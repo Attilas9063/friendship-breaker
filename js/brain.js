@@ -57,9 +57,10 @@ const Brain = {
     if (x.type === 'atk') { if (x.target === pid) { m.hits[x.by] = (m.hits[x.by] || 0) + 1; Brain.say(g, pid, 'hurt'); } else m.tail[x.target] = g.st.turnCount; if (x.by === pid) Brain.say(g, pid, 'hit'); }
     if (x.type === 'blocked' && x.target === pid) Brain.say(g, pid, 'block');
     if (x.type === 'resisted') m.res[x.target] = g.st.turnCount; // 剛用掉抵抗
+    if (x.type === 'kill' && x.by !== null) m.cash[x.by] = (m.cash[x.by] ?? 2) + C.KILL_COIN; // 擊殺有錢拿
     if (x.type === 'kill' && x.by === pid) Brain.say(g, pid, 'kill');
     if (x.type === 'betray' && x.by === pid) Brain.say(g, pid, 'stab');
-    if (x.type === 'marksCleared') { m.cash[x.owner] = (m.cash[x.owner] ?? 2) + 3.2; if (x.owner === pid) Object.keys(m.hits).forEach(k => { m.hits[k] *= .75; }); } // 估計金幣：每回合收入扣掉平常花費
+    if (x.type === 'marksCleared') { m.cash[x.owner] = (m.cash[x.owner] ?? 2) + 2.2; if (x.owner === pid) Object.keys(m.hits).forEach(k => { m.hits[k] *= .75; }); } // 估計金幣：每回合收入扣掉平常花費
     if (x.type === 'spent') m.cash[x.by] = Math.max(0, (m.cash[x.by] ?? 2) - x.n);
     if (x.type === 'atk' && x.by !== pid) (m.by ||= {})[x.target] = { by: x.by, t: g.st.turnCount }; // 誰在打誰，跟盟友集火用
     if (Read.on(g, pid)) Read.observe(g, pid, x);
@@ -99,7 +100,7 @@ const Brain = {
     };
     x.V = t => { // 打掉對方一顆棋子值多少
       let s = (surv ? 0.92 : 1) * w.atk + (t.id === x.top.id ? .25 : 0);
-      s += x.bias(t) * .35 + (t.alive <= 2 ? .2 : 0);
+      s += x.bias(t) * .35 + (t.alive <= 2 ? .2 : 0) + C.KILL_COIN * x.cv;
       return s;
     };
     // 淘汰模式：打掉最後一顆會結束遊戲，自己會贏才收

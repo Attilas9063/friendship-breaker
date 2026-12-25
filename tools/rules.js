@@ -20,7 +20,9 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   ok('國王存活不加分', S.scoreOf(p[0]) === 5);
   // 收入與職業
   const inc = async f => { [g, p] = mk(); p[0].skill = null; p[0].coins = 0; f(p[0]); p[0].ai = 'fool'; g.aiTurn = async () => true; await g.playTurn(); return p[0]; };
-  ok('國王存活每輪共 4 金幣（基本 2＋國王 2）', (await inc(() => {})).coins === 4); ok('雇員每顆 +2', (await inc(x => { x.pieces[1].job = 'clerk'; x.pieces[2].job = 'clerk'; })).coins === 8);
+  ok('國王存活每輪共 3 金幣（基本 1＋國王 2）', (await inc(() => {})).coins === 3); ok('雇員每顆 +2', (await inc(x => { x.pieces[1].job = 'clerk'; x.pieces[2].job = 'clerk'; })).coins === 7); ok('國王不在每輪 1 金幣', (await inc(x => { x.pieces[0].king = false; })).coins === 1);
+  [g, p] = mk(); await g.attack(0, 1, 2, 0); ok('打掉小兵 +1 金幣', p[0].coins === 51); await g.attack(0, 1, 0, 0); ok('打掉國王 +2 金幣', p[0].coins === 53);
+  [g, p] = mk(); await g.destroy(0, 0, 1, 0, true); ok('自己炸到自己沒有錢', p[0].coins === 50);
   ok('盜賊多抽 1 張', (await inc(x => { x.pieces[1].job = 'thief'; })).hand.length === 3); ok('戰士攻擊 +1', (await inc(x => { x.pieces[1].job = 'warrior'; })).attackMax === 3);
   [g, p] = mk(); p[1].pieces[1].job = 'mage'; ok('法師自動抵抗一次', await g.resisted(0, 1, 'steal') === true && await g.resisted(0, 1, 'steal') === false);
   [g, p] = mk(); p[0].pieces[1].job = 'worker'; c = give(p[0], 'shield');

@@ -26,7 +26,7 @@ const ok = (c, m) => OLD.some(x => m.startsWith(x)) || console.log((c ? '✔ ' :
   P(0).coins = 5; const b = give(0, 'bounty');
   ok(!g.legal(0, { type: 'play', uid: b.uid, target: 1, amount: 6 }) && g.legal(0, { type: 'play', uid: b.uid, target: 1, amount: 5 }), '懸賞金額上限＝自己的金幣');
   await g.act(0, { type: 'play', uid: b.uid, target: 1, amount: 5 }); ok(P(0).coins === 0 && st.bounties.length === 1, '懸賞先扣錢');
-  st.players.forEach(x => { x.skill = null; x.toughShield = false; }); P(1).hand = []; P(3).coins = 0; await g.attack(3, 1, ctx.S.pieceSlots(P(1))[0], 3); ok(P(3).coins === 5 && !st.bounties.length, '打掉棋子領走懸賞');
+  st.players.forEach(x => { x.skill = null; x.toughShield = false; }); P(1).hand = []; P(3).coins = 0; await g.attack(3, 1, ctx.S.pieceSlots(P(1))[0], 3); ok(P(3).coins === 5 + C.KILL_COIN && !st.bounties.length, '打掉棋子領走懸賞');
   // 誘餌
   const gs = ctx.S.guardSlots(P(0))[0]; const d = give(0, 'decoy'); await g.act(0, { type: 'play', uid: d.uid, slot: gs });
   P(0).hand = []; st.turn = 1; P(1).hand = []; const pk = give(1, 'peek'); await g.act(1, { type: 'play', uid: pk.uid, target: 0, slot: gs });
