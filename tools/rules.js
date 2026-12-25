@@ -76,9 +76,9 @@ const mk = () => { const g = new G({ names: ['A','B','C','D'], humans: [], skill
   { const R = vm.runInContext('Read', ctx), A = vm.runInContext('AI', ctx); R.forget();
     const mkh = () => { const g = new G({ names: ['你', 'B', 'C', 'D'], humans: [0], aiLevel: 'smart', io: {} }), h = g.st.players.find(q => q.human).id, a = g.st.players.find(q => !q.human).id; return [g, h, a]; };
     let [g, h, a] = mkh(); for (let i = 0; i < 3; i++) { R.observe(g, a, { type: 'atk', by: a, target: h, slot: 1, hand: 3 }); R.observe(g, a, { type: 'blocked', by: a, target: h, slot: 1 }); R.observe(g, a, { type: 'killed', target: h, slot: 1, king: false }); }
-    ok('讀習慣：演戲三次後不信他擋的是國王，也寫進觀察', R.trust(R.get(g, a, h)) < .3 && R.notes(g, a, h)[0].x.includes('愛演戲'));
+    ok('讀習慣：演戲三次後不信他擋的是國王，也寫進觀察', R.trust(R.get(g, a, h)) < .36 && R.notes(g, a, h)[0].x.includes('愛演戲'));
     R.save(g); const nm = g.name(a); const g2 = new G({ names: ['你', nm, 'X', 'Y'], humans: [0], aiLevel: 'smart', io: {} }), h2 = g2.st.players.find(q => q.human).id, a2 = g2.st.players.find(q => q.name === nm).id;
-    ok('讀習慣：下一局還記得', R.trust(R.get(g2, a2, h2)) < .4); R.forget(); const [g3, h3, a3] = mkh(); ok('讀習慣：回主選單就忘', R.trust(R.get(g3, a3, h3)) === .5);
+    ok('讀習慣：下一局還記得', R.trust(R.get(g2, a2, h2)) < .42); R.forget(); const [g3, h3, a3] = mkh(); ok('讀習慣：回主選單就忘', R.trust(R.get(g3, a3, h3)) === .5);
     [g] = [new G({ names: ['A','B','C','D'], humans: [], aiLevel: 'crazy', io: {} })]; ok('一般以下不讀習慣', R.on(g, 0) && !R.on(new G({ names: ['A','B','C','D'], humans: [], aiLevel: 'normal', io: {} }), 0)); }
   // 紅、黃分開
   { const Y = ['reveal', 'truce', 'wind', 'tax', 'bounty', 'shuffle', 'wanted', 'investigate', 'intel', 'taunt'], CD = vm.runInContext('CARDS', ctx), w = k => CD.filter(c => c.color === k).reduce((a, c) => a + c.weight, 0);

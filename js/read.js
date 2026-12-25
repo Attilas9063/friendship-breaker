@@ -4,15 +4,16 @@ const AI_LINES = ['又來這招？', '我就知道是國王', '被你騙了…',
 const Read = {
   book: {}, // 「AI 名字|真人名字」→ 上一局留下的習慣
   on(g, pid) { return AI.lv(g, pid) >= 3 && !g.ai[pid].old && !g.ai[pid].noRead; },
-  blank: () => ({ n: 0, me: 0, top: 0, weak: 0, rev: 0, revN: 0, def: [0, 0], king: [0, 0], buy: [0, 0], res: [0, 0], bomb: 0, brk: 0, ally: 0, games: 0 }),
+  blank: () => ({ n: 0, me: 0, top: 0, weak: 0, rev: 0, revN: 0, def: [0, 0], king: [0, 0], exp: 0, buy: [0, 0], res: [0, 0], bomb: 0, brk: 0, ally: 0, games: 0 }),
   key(g, pid, t) { return `${g.name(pid)}|${g.name(t)}`; },
   get(g, pid, t) { const m = g.ai[pid]; m.rd ||= {}; return (m.rd[t] ||= g.P(t).human && Read.book[Read.key(g, pid, t)] ? structuredCloneLite(Read.book[Read.key(g, pid, t)]) : Read.blank()); },
   rate: (a, n, p = .5, k = 2) => (a + p * k) / (n + k), // 證據少時偏向 p
-  trust(h) { return Read.rate(h.king[0], h.king[0] + h.king[1], .5, 1.6); }, // 他拼命擋的那顆，真的是國王的機率感覺；沒證據＝0.5＝不採信
+  odds(h) { const [a, b] = h.king, n = a + b, c = .6; return ((a + c) / (h.exp + c)) / ((b + c) / (n - h.exp + c)); }, // 他拼命擋的棋子是國王的次數，比「純靠運氣」多幾倍；1＝看不出習慣
+  trust(h) { const o = Read.odds(h); return o / (1 + o); }, // 0.5＝不知道，越低越像在演
   truth(g, pid, t, slot, king) { // 知道某顆棋子的真相：對答案
-    const m = g.ai[pid], s = m.sus?.[t]; if (!s) return; const h = Read.get(g, pid, t), was = Read.trust(h);
-    if (s[slot]) { if (king) { h.king[0]++; if (was > .55) Read.talk(g, pid, 1); } else { h.king[1]++; if (was > .55) Read.talk(g, pid, 2); } delete s[slot]; }
-    if (king) Object.keys(s).forEach(k => { h.king[1]++; delete s[k]; }); // 國王在別的地方：之前擋的都是假的
+    const m = g.ai[pid], s = m.sus?.[t]; if (!s) return; const h = Read.get(g, pid, t), was = Read.trust(h), e = 1 / Math.max(1, S.alive(g.P(t)) + (g.P(t).pieces[slot] ? 0 : 1));
+    if (s[slot]) { h.exp += e; if (king) { h.king[0]++; if (was > .65) Read.talk(g, pid, 1); } else { h.king[1]++; if (was > .65) Read.talk(g, pid, 2); } delete s[slot]; }
+    if (king) Object.keys(s).forEach(k => { h.king[1]++; h.exp += e; delete s[k]; }); // 國王在別的地方：之前擋的都是假的
   },
   observe(g, pid, x) {
     const m = g.ai[pid], T = g.st.turnCount; m.sus ||= {}; m.shop ||= {}; m.lh ||= {}; m.boom ||= {}; m.used ||= {};
@@ -69,14 +70,14 @@ const Read = {
     x.danger = v.players.filter(p => p.id !== pid && !p.out).reduce((a, t) => a + x.on(t), 0);
     x.kp = t => { // 每個號位是國王的機率
       const k = x.kingAt(t), pcs = t.pieces; if (k !== null) return pcs.map((_, i) => (i === k ? 1 : 0)); if (m.noKing[t.id]) return pcs.map(() => 0);
-      const kn = AI.intel(g, pid, t.id), s = (m.sus && m.sus[t.id]) || {}, tr = Read.trust(h(t.id)), w = pcs.map((q, i) => (q === 'empty' || kn[i] === 'guard' ? 0 : Math.max(.05, 1 + (tr - .5) * 9 * Math.min(2, s[i] || 0)))), all = w.reduce((a, b) => a + b, 0) || 1;
+      const kn = AI.intel(g, pid, t.id), s = (m.sus && m.sus[t.id]) || {}, od = Read.odds(h(t.id)), w = pcs.map((q, i) => (q === 'empty' || kn[i] === 'guard' ? 0 : Math.min(12, Math.max(.05, od ** Math.min(1.5, s[i] || 0))))), all = w.reduce((a, b) => a + b, 0) || 1;
       return w.map(q => q / all);
     };
   },
   // ---------- 結算：對真人的觀察 ----------
   notes(g, pid, t) {
-    const raw = g.ai[pid].rd && g.ai[pid].rd[t]; if (!raw) return []; const rd = z => (Array.isArray(z) ? z.map(Math.round) : Math.round(z)), h = Object.fromEntries(Object.entries(raw).map(([k, z]) => [k, rd(z)])); const r = [], [a, b] = h.king, add = (s, x) => r.push({ s, x }), pc = (p, q) => `${Math.round(p / q * 100)}%`;
-    if (a + b >= 2) add(3 + Math.abs(a - b), b > a ? `愛演戲：拼命擋的棋子，${a + b} 次裡有 ${b} 次根本不是國王` : `藏不住國王：拼命擋的棋子，${a + b} 次裡有 ${a} 次就是國王`);
+    const raw = g.ai[pid].rd && g.ai[pid].rd[t]; if (!raw) return []; const tr = Read.trust(raw), rd = z => (Array.isArray(z) ? z.map(Math.round) : Math.round(z)), h = Object.fromEntries(Object.entries(raw).map(([k, z]) => [k, rd(z)])); const r = [], [a, b] = h.king, add = (s, x) => r.push({ s, x }), pc = (p, q) => `${Math.round(p / q * 100)}%`;
+    if (a + b >= 2 && (tr < .36 || (tr > .7 && a >= b))) add(3 + Math.abs(a - b), tr < .5 ? `愛演戲：拼命擋的棋子，${a + b} 次裡有 ${b} 次根本不是國王` : `藏不住國王：拼命擋的棋子，${a + b} 次裡有 ${a} 次就是國王`);
     if (h.bomb >= 2) add(3 + h.bomb * .5, `喜歡先拆光別人的手牌再攻擊（${h.bomb} 次）`);
     if (h.brk >= 1 && h.brk >= h.ally * .5 && h.ally >= h.brk) add(2.5 + h.brk, `結盟是為了背叛（結盟 ${h.ally} 次、絕交 ${h.brk} 次）`);
     if (h.revN >= 4 && h.rev / h.revN > .55) add(2.6, `誰打你，你就打誰（${pc(h.rev, h.revN)}）`);

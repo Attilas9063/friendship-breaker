@@ -12,9 +12,10 @@ const TYPES = { 演戲: 'fake', 藏不住國王: 'honest', 見紅就抵抗: 'res
       if (q.kind === 'defend') { const c = q.cards.find(c => c.id === 'shield') || q.cards.find(c => c.id === 'counter'), king = h.pieces[q.slot] && h.pieces[q.slot].king; if (ty === 'fake') return Promise.resolve(c && !king && c.id === 'shield' ? { uid: c.uid } : null); if (ty === 'honest') return Promise.resolve(c && king && c.id === 'shield' ? { uid: c.uid } : null); }
       if (q.kind === 'resist' && ty === 'resist') return Promise.resolve(q.options[0].uid);
       return ask(pid, q); };
-    const at = g.attack.bind(g); g.attack = (a, t, sl, c, rd) => { if (t === H && a !== H && !rd && S.hasKing(h)) { r.atk++; r.base += 1 / S.alive(h); if (h.pieces[sl] && h.pieces[sl].king) r.king++; } return at(a, t, sl, c, rd); };
+    const at = g.attack.bind(g); g.attack = (a, t, sl, c, rd) => { if (t === H && a !== H && !rd && S.hasKing(h)) { r.atk++; r.base += 1 / S.alive(h); if (h.pieces[sl] && h.pieces[sl].king) r.king++; const su = g.ai[a].sus?.[H]; if (su && Object.keys(su).some(i => su[i])) { r.sa = (r.sa || 0) + 1; r.sb = (r.sb || 0) + 1 / S.alive(h); if (h.pieces[sl]?.king) r.sk = (r.sk || 0) + 1; if (su[sl]) r.ss = (r.ss || 0) + 1; } } return at(a, t, sl, c, rd); };
     await g.run(); r.n++; if (g.st.result.winners.includes(H)) r.win += 1 / g.st.result.winners.length;
     if (read && k === 4) { h.ai = null; last = Read.report(g).map(o => `${o.ai}：${o.text}`); }
   } }
-  console.log(`${nm}｜${read ? '會讀習慣' : '不讀　　'}｜第 1～5 局 打中國王位置的比例 ${R.map(r => (r.king / r.atk * 100).toFixed(0) + '%').join(' ')}（亂猜約 ${(R.reduce((a, r) => a + r.base, 0) / R.reduce((a, r) => a + r.atk, 0) * 100).toFixed(0)}%）｜假真人勝率 ${R.map(r => (r.win / r.n * 100).toFixed(0) + '%').join(' ')}`); if (read) console.log('　觀察例：' + last.join('／'));
+  console.log(`${nm}｜${read ? '會讀習慣' : '不讀　　'}｜第 1～5 局 打中國王位置的比例 ${R.map(r => (r.king / r.atk * 100).toFixed(0) + '%').join(' ')}（亂猜約 ${(R.reduce((a, r) => a + r.base, 0) / R.reduce((a, r) => a + r.atk, 0) * 100).toFixed(0)}%）｜假真人勝率 ${R.map(r => (r.win / r.n * 100).toFixed(0) + '%').join(' ')}`); { const z = k => R.reduce((a, r) => a + (r[k] || 0), 0), p = q => (z(q) / z('sa') * 100).toFixed(0) + '%'; console.log(`　看過他擋之後的攻擊（佔 ${(z('sa') / z('atk') * 100).toFixed(0)}%）：打中國王 ${p('sk')}、亂猜 ${p('sb')}、打他擋過的那顆 ${p('ss')}`); }
+  if (read) console.log('　觀察例：' + last.join('／'));
 } })();
